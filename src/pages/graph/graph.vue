@@ -2,11 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import ContentNotice from '../../components/ContentNotice.vue'
 import HomePill from '../../components/HomePill.vue'
+import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import SearchTermsNotice from '../../components/SearchTermsNotice.vue'
 import { loadSearchTerms, searchTermRevision } from '../../lib/search-terms'
 import { useContentTranslation, contentRevision } from '../../lib/content'
 import { tibetanFontReady } from '../../lib/font'
-import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
+import { onHide, onLoad, onShareAppMessage, onShareTimeline, onShow, onUnload } from '@dcloudio/uni-app'
 import {
   addDrugClassEdges,
   buildStar,
@@ -15,6 +16,7 @@ import {
   LABEL_FONT,
   nodeRadius,
   REL_COLOR,
+  rankRelations,
   REL_ORDER,
   SPEC_COLOR,
   starLabel,
@@ -23,7 +25,7 @@ import {
   type GraphNode,
 } from '../../lib/graph'
 import { categoryLabel, drugKindText, edgeRelText, hcKindText, locale, localeClass, t } from '../../lib/i18n'
-import { loadItemSpecs, loadSpec, specAsSearchItem, specCodeOf, specNodeId, isSpecNode, type ItemSpecs, type SpecDetail } from '../../lib/nhcSpec'
+import { CatalogVersionMismatch, loadItemSpecs, loadSpec, specAsSearchItem, specCodeOf, specNodeId, isSpecNode, type ItemSpecs, type SpecDetail } from '../../lib/nhcSpec'
 import { enableShare, shareQuery } from '../../lib/share'
 import { catalogReady } from '../../lib/store'
 import { routeValue } from '../../lib/route'
@@ -112,10 +114,65 @@ const hcEdgesRef = ref<CatalogEdge[]>([])
 /** 技术规范的节点和边：按当前中心临时取，和目录数据分开存，不混进目录。 */
 const specByIdRef = ref<Map<string, SearchItem>>(new Map())
 const specEdgesRef = ref<CatalogEdge[]>([])
-/** 取规范的请求序号：晚返回的旧请求不能覆盖新中心。 */
-let specRequest = 0
 /** 已经问过规范的中心（哪怕答案是「没有」）：避免每次切中心都重问一遍。 */
 const specFetched = new Set<string>()
+/** 取规范的请求序号：晚返回的旧请求不能覆盖新中心。 */
+let specRequest = 0
+const specWaiters: Record<string, Array<() => void>> = {}
+
+/** 作废还在等的回调：换目录或页面收尾时，旧请求回来不该再换中心。 */
+function dropSpecWaiters() {
+  const keys = Object.keys(specWaiters)
+  let keyIndex = 0
+  while (keyIndex < keys.length) {
+    specWaiters[keys[keyIndex]] = []
+    keyIndex += 1
+  }
+}
+
+function deliverSpec(id: string) {
+  const waiting = specWaiters[id] || []
+  specWaiters[id] = []
+  let waiterIndex = 0
+  let waiter: (() => void) | undefined
+  while (waiterIndex < waiting.length) {
+    waiter = waiting[waiterIndex]
+    waiterIndex += 1
+    waiter()
+  }
+}
+
+function loadSpecsFor(id: string, onReady?: () => void) {
+  if (specFetched.has(id)) {
+    if (onReady) onReady()
+    return
+  }
+  if (onReady) specWaiters[id] = (specWaiters[id] || []).concat([onReady])
+  if ((specWaiters[id] || []).length > (onReady ? 1 : 0)) return
+  // 只读当前的作废序号，不在这里递增：同一个编号的请求合并成一次，
+  // 但每个等待方都要收到回调。递增只发生在换目录和页面收尾，那两处会先清空等待方。
+  const version = specRequest
+  const asked = center.value
+  void fetchSpecNeighbors(id).then((result) => {
+    if (version !== specRequest) return
+    // 失败（result 为 null）不记入「已查询」：下一次进这个中心还要再问，不能把没问到当成没有规范。
+    // 等待方也先放掉，否则下一次会以为请求还在飞、不再问。
+    if (!result) {
+      specWaiters[id] = []
+      return
+    }
+    specFetched.add(id)
+    const added = addSpecNeighbors(result.items, result.edges)
+    deliverSpec(id)
+    // 没有等待方的那次是为当前中心补规范。补完时中心已经换过，就只把数据留下，不挪图。
+    if (!onReady && added && center.value === asked) applyCenter(id, false)
+  }).catch((err) => {
+    if (version !== specRequest) return
+    specWaiters[id] = []
+    // 版本对不上是明确的状态，不是普通的没取到：告诉用户这一页是旧目录，别把两版关系混着看。
+    if (err instanceof CatalogVersionMismatch) specError.value = t('graph.versionMismatch')
+  })
+}
 
 const allEdges = computed(() => edgesRef.value.concat(specEdgesRef.value, hcEdgesRef.value))
 
@@ -220,26 +277,25 @@ function refreshGraphResults() {
 
 watch(graphQuery, refreshGraphResults)
 
-// 同一对节点可能同时有多条不同类型的边，取可信度最高的那条，和画布上的连线一致。
+// 同一对节点可能同时有多条关系（官方审核规则和推断名称可以并存）。
+// 列表里每条关系各占一行，不按关系类型高低取舍：关系类型不是可信度。
 const selectedLinks = computed(() => {
   const id = center.value
   if (!id) return []
-  const best = new Map<string, string>()
-  const out: Array<{ id: string; name: string; rel: string; code: string; spec: boolean; page: number }> = []
+  const rows: Array<{ id: string; name: string; rel: string; src: string; code: string; spec: boolean; page: number }> = []
   allEdges.value.forEach((edge) => {
     let other = ''
     if (edge.drugId === id) other = edge.serviceId
     else if (edge.serviceId === id) other = edge.drugId
     if (!other) return
-    const previous = best.get(other)
-    if (!previous || (REL_ORDER[edge.rel] || 0) > (REL_ORDER[previous] || 0)) best.set(other, edge.rel)
-  })
-  best.forEach((rel, other) => {
     const item = graphItem(other)
     if (!item) return
-    out.push({ id: other, name: item.name, rel, code: item.code || '', spec: isSpec(item), page: Number(item.page || 0) })
+    rows.push({ id: other, name: item.name, rel: edge.rel, src: edge.src, code: item.code || '', spec: isSpec(item), page: Number(item.page || 0) })
   })
-  return out.sort((a, b) => (REL_ORDER[b.rel] || 0) - (REL_ORDER[a.rel] || 0) || a.name.localeCompare(b.name, 'zh-CN'))
+  // rankRelations 只是把同一批对象重新排个序，返回类型比行窄，这里按行的类型看回去。
+  const ranked = rankRelations(rows) as typeof rows
+  ranked.forEach((row, i) => { rows[i] = row })
+  return rows
 })
 
 const visibleSelectedLinks = computed(() =>
@@ -401,9 +457,24 @@ function draw() {
 function localPoint(touch: TouchLike): Point {
   const left = sizeRef.value.left
   const top = sizeRef.value.top
+  // 只用 clientX/clientY：它和量到的画布 rect 是同一个坐标系。
+  // pageX/pageY 含滚动偏移，减一个视口 rect 会在页面滚动后点偏。
+  // 两者都没有时退回 x/y，微信 2d 画布里那是相对画布的坐标。
   if (typeof touch.clientX === 'number' && typeof touch.clientY === 'number') return { x: touch.clientX - left, y: touch.clientY - top }
-  if (typeof touch.pageX === 'number' && typeof touch.pageY === 'number') return { x: touch.pageX - left, y: touch.pageY - top }
   return { x: Number(touch.x || 0), y: Number(touch.y || 0) }
+}
+
+/** 重新量画布在页面上的位置。异步的，所以手势开始时发起，后续移动用新量到的值。 */
+function refreshCanvasRect() {
+  const query = uni.createSelectorQuery()
+  query
+    .select('#graph')
+    .fields({ rect: true, size: true })
+    .exec((res) => {
+      const first = res && res[0]
+      if (!first || typeof first.left !== 'number') return
+      sizeRef.value = { w: first.width || sizeRef.value.w, h: first.height || sizeRef.value.h, left: first.left, top: first.top }
+    })
 }
 
 function toWorld(localX: number, localY: number) {
@@ -531,13 +602,18 @@ function trackPinch(touches: TouchLike[]): boolean {
   return true
 }
 
+let startPoint: Point = { x: 0, y: 0 }
+
 function onTouchStart(e: { touches: TouchLike[] }) {
   const touches = e.touches || []
+  // 手势一开始就重新量画布位置：页面上方内容很高，滚动之后当初量的 rect 已经不准。
+  refreshCanvasRect()
   if (beginPinch(touches)) return
-  const t = touches[0]
-  if (!t) return
+  const touch = touches[0]
+  if (!touch) return
   viewTweenToken += 1
-  lastPoint = localPoint(t)
+  startPoint = localPoint(touch)
+  lastPoint = startPoint
   panning = true
   moved = false
 }
@@ -545,12 +621,16 @@ function onTouchStart(e: { touches: TouchLike[] }) {
 function onTouchMove(e: { touches: TouchLike[] }) {
   const touches = e.touches || []
   if (pinching && trackPinch(touches)) return
-  const t = touches[0]
-  if (!t) return
-  const point = localPoint(t)
+  const touch = touches[0]
+  if (!touch) return
+  const point = localPoint(touch)
   const dx = point.x - lastPoint.x
   const dy = point.y - lastPoint.y
-  if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true
+  // 按从起点算起的总位移判断是不是拖动：一连串各自不到 3px 的慢拖加起来照样是拖动，
+  // 不能因为每一步都很小就在松手时当成一次点击。
+  const totalX = point.x - startPoint.x
+  const totalY = point.y - startPoint.y
+  if (totalX * totalX + totalY * totalY > 36) moved = true
   lastPoint = point
   if (panning) {
     viewRef.value.x += dx
@@ -575,37 +655,34 @@ function onTouchEnd() {
   if (hit > 0) focusNode(nodesRef.value[hit].id)
 }
 
-/**
- * 只取这个中心的规范关系，不换中心。
- * onReady 给「必须等数据才画得出」的调用方（规范节点不在目录里）；不给就只在真有新边时补画一次。
- */
-function loadSpecsFor(id: string, onReady?: () => void) {
-  if (specFetched.has(id)) return
-  const version = ++specRequest
-  void fetchSpecNeighbors(id).then((result) => {
-    if (version !== specRequest) return
-    specFetched.add(id)
-    const added = addSpecNeighbors(result.items, result.edges)
-    if (onReady) onReady()
-    else if (added) applyCenter(id, false)
-  })
+/** 系统取消手势（来电、手势被打断）只收尾，不当成一次点击。 */
+function onTouchCancel() {
+  pinching = false
+  panning = false
+  moved = false
 }
 
-/** 换中心：重算星形、视图平滑过渡过去。位置是确定算出来的，过渡只改缩放和平移，不会跳错。 */
+/** 换中心：重算星形、视图平滑过渡过去。位置是确定算出来的，过渡只改缩放和平移，不会跳错。
+ *  历史只在切换真的成功之后记：编号在目录里不存在时 applyCenter 返回 false，
+ *  中心没动，路径也不该被这一下改写。 */
 function focusNode(id: string, push = true) {
   if (id === center.value) return false
   const previous = center.value
   const ready = !isSpecNode(id) || specFetched.has(id)
   if (ready) {
+    const switched = applyCenter(id)
+    if (!switched) return false
     if (push && previous) trail.value = [...trail.value, previous]
-    applyCenter(id)
     loadSpecsFor(id)
     return true
   }
   // 规范节点要等数据到了才画得出，那就等到了再换中心 —— 先换会闪一个空图。
+  // 等到的时候中心可能已经变过，变过就不再换、也不补记历史。
   loadSpecsFor(id, () => {
+    if (center.value !== previous) return
+    const switched = applyCenter(id)
+    if (!switched) return
     if (push && previous) trail.value = [...trail.value, previous]
-    applyCenter(id)
   })
   return false
 }
@@ -658,13 +735,15 @@ function graphCatalog(): SearchItem[] {
  * 取这个中心的规范关系。规范是定价的上游，所以两个方向都要：
  * 收费项目问「我由哪些规范形成」，规范问「我形成了哪些收费项目」。
  */
-async function fetchSpecNeighbors(id: string): Promise<{ items: SearchItem[]; edges: CatalogEdge[] }> {
+async function fetchSpecNeighbors(id: string): Promise<{ items: SearchItem[]; edges: CatalogEdge[] } | null> {
   const items: SearchItem[] = []
   const edges: CatalogEdge[] = []
   let detail: SpecDetail | null = null
   let node: SearchItem | null = null
   let links: ItemSpecs | null = null
   if (isSpecNode(id)) {
+    // 网络错误在这里抛出去：调用方不把这次记成已查询，下一次还能再问。
+    // 只有服务端明确说「没有这条规范」才是真的空，那种才记下来不再问。
     detail = await loadSpec(specCodeOf(id))
     if (!detail) return { items, edges }
     node = specAsSearchItem(detail.spec)
@@ -675,6 +754,7 @@ async function fetchSpecNeighbors(id: string): Promise<{ items: SearchItem[]; ed
     return { items, edges }
   }
   links = await loadItemSpecs(id)
+  if (links.failed) return null
   links.specs.forEach((spec) => {
     const specNode = specAsSearchItem(spec)
     items.push(specNode)
@@ -859,6 +939,7 @@ function applyCatalog(data: Awaited<ReturnType<typeof catalogReady>>, id: string
   specByIdRef.value = new Map()
   specEdgesRef.value = []
   specFetched.clear()
+  dropSpecWaiters()
   const wanted = id || topHub(edgesRef.value, data.byId)
   if (isSpecNode(wanted)) {
     // 分享链接直接指向技术规范：规范本身不在目录里，取回来才画得出。
@@ -870,14 +951,19 @@ function applyCatalog(data: Awaited<ReturnType<typeof catalogReady>>, id: string
 
 /**
  * 以这个条目为中心画一张星形图。
- * 目录里查得到它、它却一个邻居都没有，那不是「查无此人」：它和别的条目本来就没关系，
- * 关系在规范那边 —— 而规范不在目录包里，这一刻还没取回来。等规范到了再画一次，
- * 确实还是空的就只画它自己，空状态文案会说明「没有可验证的关联」。
- * 绝不能换成热门条目：用户点开的是注射器，画出来的却是免疫球蛋白，这就是「跳到无关的界面」。
- * 只有编号在目录里根本不存在时（分享链接指向已下架或改名的条目）才退到热门条目，
- * 那种情况不该给一个空页面。
+ * 目录里查得到它、它却一个邻居都没有，那不是「查无此人」：关系可能在规范那边，
+ * 而规范不在目录包里，这一刻还没取回来。等规范到了再画一次，确实还是空的就只画它自己，
+ * 空状态文案会说明「没有可验证的关联」。
+ * 编号在目录里根本不存在（分享链接指向已下架或改名的条目）时不再换成热门条目：
+ * 那会让人以为打开的就是自己要的那一条。明确告诉用户这条不可用，并给出搜索入口。
  */
+const unavailable = ref(false)
+/** 规范回答的目录版本和本地钉住的不是同一份：这一页停在旧版本，关系没有混用。 */
+const specError = ref('')
+
 function showStar(id: string) {
+  unavailable.value = false
+  specError.value = ''
   let built = buildStar(allEdges.value, mergedById(), id)
   if (!built.nodes.length && byIdRef.value.has(id)) {
     loadSpecsFor(id, () => {
@@ -886,7 +972,14 @@ function showStar(id: string) {
     })
     return
   }
-  if (!built.nodes.length) built = buildStar(allEdges.value, mergedById(), topHub(edgesRef.value, byIdRef.value))
+  if (!built.nodes.length) {
+    unavailable.value = true
+    graph.value = null
+    nodesRef.value = []
+    linksRef.value = []
+    center.value = ''
+    return
+  }
   showGraph(built)
 }
 
@@ -953,13 +1046,43 @@ onLoad((query) => {
 onShow(() => {
   applyChrome()
   // 没有常驻的动画循环，回到页面时得自己重画一遍，否则画布可能是空的。
+  // 同时重新量画布位置：离开期间页面可能滚过、窗口可能变过。
+  refreshCanvasRect()
   draw()
+  uni.onWindowResize(refreshCanvasRect)
 })
 
+onHide(() => {
+  uni.offWindowResize(refreshCanvasRect)
+  stopGraphMotion()
+})
+
+/** 语言、术语、字体变了，标签宽度跟着变，得重新适配才能保证不裁切；主题只影响颜色，重画即可。 */
 watch([locale, contentRevision, searchTermRevision, original, tibetanFontReady], () => {
   labelLayouts = new WeakMap<Node, LabelLayout>()
   draw()
+  fitView()
 })
+
+/** 主题只改颜色，不改标签宽度，重画就够了，不必重新适配。 */
+watch(themeMode, () => {
+  draw()
+})
+
+/** 页面隐藏或卸载时停掉还在跑的过渡、入场和延时检索，并让在途的规范请求回来时认不出自己。 */
+function stopGraphMotion() {
+  viewTweenToken += 1
+  nodeRevealToken += 1
+  specRequest += 1
+  dropSpecWaiters()
+  clearTimeout(viewTweenTimer)
+  clearTimeout(nodeRevealTimer)
+  clearTimeout(graphSearchTimer)
+  clearTimeout(resultsFreshTimer)
+  clearTimeout(relatedFreshTimer)
+}
+
+onUnload(stopGraphMotion)
 
 const shareTitle = computed(() => {
   const item = selectedItem.value
@@ -980,6 +1103,7 @@ onShareTimeline(() => ({
 <template>
   <view class="yb-page graph-page" :class="[{ 'theme-dark': dark }, localeClass]">
     <HomePill />
+    <LocalApiBadge />
     <view class="graph-head">
       <view class="graph-eyebrow">{{ t('graph.eyebrow') }}</view>
       <view class="graph-title">{{ t('graph.title') }}</view>
@@ -998,6 +1122,8 @@ onShareTimeline(() => ({
     <SearchTermsNotice :query="graphQuery" />
     <view v-if="catalogWarnings && !error" class="home-notice">{{ t('audit.partialCatalog') }}<button class="yb-btn is-ghost" :disabled="catalogLoading" @click="loadGraph">{{ t('audit.retry') }}</button></view>
     <view v-if="error" class="graph-error">{{ error }}<button class="yb-btn is-ghost" @click="loadGraph">{{ t('audit.retry') }}</button></view>
+    <view v-else-if="unavailable" class="graph-error">{{ t('graph.unavailable') }}</view>
+    <view v-if="specError" class="graph-error">{{ specError }}</view>
     <view v-else class="graph-shell">
       <view class="graph-search-wrap">
         <text class="graph-search-icon">⌕</text>
@@ -1022,7 +1148,7 @@ onShareTimeline(() => ({
       </view>
 
       <view class="graph-canvas-box">
-        <canvas id="graph" canvas-id="graph" type="2d" class="graph-canvas" @touchstart="onTouchStart" @touchmove="onTouchMove" @touchend="onTouchEnd" @touchcancel="onTouchEnd" />
+        <canvas id="graph" canvas-id="graph" type="2d" class="graph-canvas" @touchstart="onTouchStart" @touchmove="onTouchMove" @touchend="onTouchEnd" @touchcancel="onTouchCancel" />
         <view v-if="backItem" class="graph-back" hover-class="is-press" :hover-stay-time="80" @click="goBack">
           <text class="graph-back-arrow">‹</text>
           <text class="graph-back-name">{{ ct(backItem.name) }}</text>
@@ -1051,7 +1177,7 @@ onShareTimeline(() => ({
       <view v-if="isConsumable(selectedItem) && selectedItem.source" class="graph-limit">{{ t('hc.detail.source') }}：{{ ct(selectedItem.source) }}</view>
       <view class="graph-related-head"><text>{{ t('graph.relatedNodes') }}</text><text class="graph-related-count">{{ t('common.count', { count: selectedLinks.length }) }}</text></view>
       <scroll-view v-if="visibleSelectedLinks.length" scroll-y class="graph-related-list" :class="{ 'is-fresh': relatedFresh }">
-        <view v-for="row in visibleSelectedLinks" :key="row.id" class="graph-related-row" hover-class="is-press" :hover-stay-time="80" @click="openItem(row.id)">
+        <view v-for="row in visibleSelectedLinks" :key="row.id + '|' + row.rel" class="graph-related-row" hover-class="is-press" :hover-stay-time="80" @click="openItem(row.id)">
           <view class="graph-related-icon" :class="{ drug: isDrug(graphItem(row.id)), spec: row.spec, hc: isConsumable(graphItem(row.id)) }">{{ row.spec ? t('graph.specShort') : isDrug(graphItem(row.id)) ? t('graph.drugShort') : isConsumable(graphItem(row.id)) ? t('graph.hcShort') : t('graph.serviceShort') }}</view>
           <view class="graph-related-main"><text class="graph-related-name">{{ ct(row.name) }}</text><text class="graph-related-rel">{{ relatedRel(row) }}</text></view>
           <text class="graph-related-arrow">›</text>

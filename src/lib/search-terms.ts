@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { QYB_ORIGIN } from './origin'
 
 type Term = { source: string; language: 'en' | 'bo'; term: string; reviewed: boolean; normalized?: string }
 type Pack = { ok: boolean; version: string; entries: Term[]; managed: Array<[string, string]> }
@@ -60,7 +61,7 @@ export function loadSearchTerms(force = false): Promise<void> {
   searchTermsState.value = 'loading'
   pending = new Promise<void>((resolve, reject) => {
     uni.request({
-      url: 'https://qhyb.lynkco.site/api/search/terms', method: 'GET', timeout: 12000,
+      url: `${QYB_ORIGIN}/api/search/terms`, method: 'GET', timeout: 12000,
       enableHttp2: false, enableQuic: false, useHighPerformanceMode: false,
       success(res) {
         try {

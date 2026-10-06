@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
+import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import GuideBlock from '../../components/GuideBlock.vue'
 import { useContentTranslation } from '../../lib/content'
 import { fetchItemDetail } from '../../lib/data'
 import { findParentItem, resolveGuide } from '../../lib/guide'
 import { localeClass, t } from '../../lib/i18n'
-import { loadItemSpecs, nhcSpecDocument, type NhcSpecItem } from '../../lib/nhcSpec'
+import { CatalogVersionMismatch, loadItemSpecs, nhcSpecDocument, type NhcSpecItem } from '../../lib/nhcSpec'
 import { routeValue } from '../../lib/route'
 import { catalogReady } from '../../lib/store'
 import { applyChrome, themeMode } from '../../lib/theme'
@@ -17,8 +18,14 @@ const detail = ref<ItemDetail | null>(null)
 const parent = ref<SearchItem | null>(null)
 const parentDetail = ref<ItemDetail | null>(null)
 const specs = ref<NhcSpecItem[]>([])
+/** 规范这一块没问到时单独记一笔，不让整页出处跟着变成加载失败。 */
+const specFailed = ref(false)
+/** 没问到是因为目录版本对不上：出处正文照常显示，规范这一块换一句话。 */
+const specMismatch = ref(false)
 const loading = ref(true)
 const failed = ref(false)
+/** 重试要回到同一条，onLoad 时记下。 */
+const routeId = ref('')
 const { ct } = useContentTranslation(true)
 
 const guide = computed(() => (item.value ? resolveGuide(item.value, detail.value, parent.value, parentDetail.value) : null))
@@ -26,13 +33,15 @@ const guide = computed(() => (item.value ? resolveGuide(item.value, detail.value
 async function load(id: string) {
   loading.value = true
   failed.value = false
+  specFailed.value = false
+  specMismatch.value = false
   // 结果变量声明在 try 外面：块里的 const 降级 ES5 时会提升成 var，
   // 撞上模块级绑定就把同函数里更早的引用顶成 undefined（见 README）。
   let data: Awaited<ReturnType<typeof catalogReady>> | null = null
   let found: SearchItem | undefined
   let ids: string[] = []
   let details: ItemDetail[] = []
-  let linked: NhcSpecItem[] = []
+  let linked: Awaited<ReturnType<typeof loadItemSpecs>> | null = null
   try {
     data = await catalogReady()
     found = data.byId.get(id)
@@ -47,8 +56,24 @@ async function load(id: string) {
     detail.value = details[0]
     parentDetail.value = parent.value ? details[1] : null
     // 一个收费项目可能由多条规范合并形成，所以这里是列表而不是一条。
-    linked = (await loadItemSpecs(found.id)).specs
-    specs.value = linked
+    // 没问到只在规范这一块记一笔：出处正文已经在手上，不能整页一起显示失败。
+    try {
+      linked = await loadItemSpecs(found.id)
+    } catch (err) {
+      // 版本对不上单独说，不让整页出处变成加载失败。
+      if (err instanceof CatalogVersionMismatch) {
+        specMismatch.value = true
+        specs.value = []
+        return
+      }
+      throw err
+    }
+    if (linked.failed) {
+      specFailed.value = true
+      specs.value = []
+    } else {
+      specs.value = linked.specs
+    }
   } catch {
     failed.value = true
   } finally {
@@ -64,6 +89,7 @@ function openSpec(code: string) {
 onLoad((query) => {
   applyChrome()
   const id = routeValue(query?.id)
+  routeId.value = id
   if (id) void load(id)
   else loading.value = false
 })
@@ -73,12 +99,17 @@ onShow(() => applyChrome())
 
 <template>
   <view class="yb-page guide-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
+    <LocalApiBadge />
     <view class="guide-name">{{ item ? ct(item.name) : t('guide.source') }}</view>
     <view v-if="loading" class="muted pad">{{ t('guide.loading') }}</view>
-    <view v-else-if="failed || !item || !guide" class="muted pad">{{ t('detail.loadFail') }}</view>
+    <view v-else-if="failed || !item || !guide" class="muted pad">{{ t('detail.loadFail') }}<button class="yb-btn is-ghost" @click="load(routeId)">{{ t('audit.retry') }}</button></view>
     <template v-else>
       <GuideBlock :item="item" :guide="guide" block />
-      <view v-if="specs.length" class="surface">
+      <view v-if="specMismatch || specFailed" class="surface">
+        <view class="section-label">{{ nhcSpecDocument().title }}</view>
+        <view class="muted guide-spec-note">{{ specMismatch ? t('graph.versionMismatch') : t('graph.specLoadFail') }}</view>
+      </view>
+      <view v-else-if="specs.length" class="surface">
         <view class="section-label">{{ nhcSpecDocument().title }}</view>
         <view v-for="row in specs" :key="row.code" class="guide-spec" hover-class="is-press" :hover-stay-time="80" @click="openSpec(row.code)">
           <view class="guide-spec-main">

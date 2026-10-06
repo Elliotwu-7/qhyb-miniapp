@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { onHide, onLoad, onReachBottom, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import ResultCard from '../../components/ResultCard.vue'
+import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import ContentNotice from '../../components/ContentNotice.vue'
 import LoadingBar from '../../components/LoadingBar.vue'
 import SearchTermsNotice from '../../components/SearchTermsNotice.vue'
@@ -16,9 +17,9 @@ import { levelLabel } from '../../lib/price'
 import { resolveCurrentHits, searchDirectory, type SearchScope, type DrugFilter, type ConsumableFilter } from '../../lib/search'
 import { enableShare, shareQuery } from '../../lib/share'
 import { isCurrentlyChargeable } from '../../lib/status'
-import { mpCatalogSearch, mpNhcSpec, mpPharmacopoeia, type CatalogSearchCounts, type NhcSpecHit, type PharmacopoeiaHit } from '../../lib/api'
+import { mpCatalogSearch, mpNhcSpec, mpPharmacopoeia, type CatalogSearchCounts, type MpProfile, type NhcSpecHit, type PharmacopoeiaHit, type QuotaInfo } from '../../lib/api'
 import { specAsSearchItem } from '../../lib/nhcSpec'
-import { consumeQuery, hospitalLevel, registered, restoreSession, sessionBusy } from '../../lib/session'
+import { applyProfile, consumeQuery, hospitalLevel, quota, registered, restoreSession, sessionBusy } from '../../lib/session'
 import { catalogReady, metaReady } from '../../lib/store'
 import { catalogBar } from '../../lib/progress'
 import { routeValue } from '../../lib/route'
@@ -440,6 +441,21 @@ function ensureCatalog(force = false) {
     })
 }
 
+/** 一次新的查询替换了当前这一屏：回到页面顶部，别停在上一次滚到的位置。 */
+function scrollResultsTop() {
+  uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+}
+
+/** 次数用尽就拦住。服务端才是准的（consumeQuery 被拒时会带回来），
+ *  这里只是让结果别先画出来。还没取到配额（null）时不拦，交给服务端判。 */
+function quotaExhausted() {
+  return Boolean(quota.value && quota.value.remaining <= 0)
+}
+
+function tellQuotaEmpty() {
+  uni.showToast({ title: t('home.quotaEmpty'), icon: 'none' })
+}
+
 async function commitSearch(text: string) {
   const next = text.trim()
   const version = ++searchVersion
@@ -458,13 +474,18 @@ async function commitSearch(text: string) {
   browsing.value = true
   shown.value = pageSize
   history.value = pushHistory(next)
+  scrollResultsTop()
   ensureCatalog()
   void refreshRemote()
   void refreshNhc(next)
   searching.value = false
   if (registered.value) {
     void consumeQuery(next).catch((err) => {
-      if (version === searchVersion) uni.showToast({ title: failMessage(err, t('home.searchFail')), icon: 'none' })
+      if (version !== searchVersion) return
+      // 次数用尽时服务端把最新配额一起退回来，写进会话后本地的拦截才跟得上。
+      const denied = err as { quota?: QuotaInfo }
+      if (denied.quota) applyProfile({ quota: denied.quota } as MpProfile)
+      uni.showToast({ title: failMessage(err, t('home.searchFail')), icon: 'none' })
     })
   }
 }
@@ -484,6 +505,10 @@ async function requestSearch(text: string) {
   if (!registered.value) {
     uni.showToast({ title: t('home.loginRequired'), icon: 'none' })
     goLogin()
+    return
+  }
+  if (quotaExhausted()) {
+    tellQuotaEmpty()
     return
   }
   commitSearch(text)
@@ -506,6 +531,7 @@ function applySharedQuery(text: string) {
   committed.value = next
   browsing.value = true
   shown.value = pageSize
+  scrollResultsTop()
   history.value = pushHistory(next)
   ensureCatalog()
   void refreshRemote()
@@ -630,6 +656,11 @@ function openRef() {
   uni.navigateTo({ url: '/pages/ref/ref' })
 }
 
+/** 通用关联浏览。不带条目进去，页面自己让用户选，不替他挑热门。 */
+function openRelations() {
+  uni.navigateTo({ url: '/pages/relations/relations' })
+}
+
 /** 技术规范检索命中的是规范本身，不是收费项目，所以进规范页而不是详情页。 */
 function openSpec(code: string) {
   uni.navigateTo({ url: `/pages/spec/spec?code=${encodeURIComponent(code)}` })
@@ -720,11 +751,15 @@ function schedulePreview() {
 function applyPreview() {
   if (!registered.value) return
   const next = q.value.trim()
+  // 次数用尽时不再跟着字出结果：预览不记账，不挡的话配额为零也能一直查。
+  // 输入框本身不动，把字删光仍然收起结果。
+  if (next && quotaExhausted()) return
   if (committed.value === next && (next || browsing.value)) return
   committed.value = next
   browsing.value = Boolean(next) || scope.value !== 'all'
   shown.value = pageSize
   if (next) {
+    scrollResultsTop()
     void refreshRemote()
     void refreshNhc(next)
   }
@@ -740,6 +775,12 @@ onLoad((query) => {
   enableShare()
   // 分享链接带 ?q= 进来：先把查询填上再等目录，别让用户对着空首页等。
   applySharedQuery(routeValue(query?.q))
+  // 关联浏览的「按类型找」带 ?scope=drug|service 进来，落到对应的范围页。
+  const sharedScope = routeValue(query?.scope)
+  if (sharedScope === 'drug' || sharedScope === 'service') {
+    scope.value = sharedScope
+    browsing.value = true
+  }
   void metaReady().then((data) => { meta.value = data }).catch(() => undefined)
   ensureCatalog()
 })
@@ -763,6 +804,7 @@ onShareTimeline(() => ({
 <template>
   <page-meta :page-style="filterOpen ? 'overflow: hidden;' : ''" />
   <view class="yb-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
+    <LocalApiBadge />
     <view v-if="!registered && !sessionBusy" class="home-notice">
       {{ t('home.loginRequired') }}
       <button class="yb-btn is-ghost" @click="goLogin">{{ t('me.freeLogin') }}</button>
@@ -857,6 +899,10 @@ onShareTimeline(() => ({
             <view class="entry" hover-class="is-press" :hover-stay-time="80" @click="openRef">
               <text class="entry-title">{{ t('ref.nav') }}</text>
               <text class="entry-sub">{{ t('ref.eyebrow') }}</text>
+              <text class="entry-arrow">›</text>
+            </view>
+            <view class="entry" hover-class="is-press" :hover-stay-time="80" @click="openRelations">
+              <text class="entry-title">{{ t('nav.relations') }}</text>
               <text class="entry-arrow">›</text>
             </view>
           </view>

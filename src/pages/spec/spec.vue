@@ -3,8 +3,9 @@ import { computed, ref } from 'vue'
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { useContentTranslation } from '../../lib/content'
 import HomePill from '../../components/HomePill.vue'
+import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import { localeClass, t } from '../../lib/i18n'
-import { loadSpec, nhcSpecDocument, specNodeId, type SpecDetail } from '../../lib/nhcSpec'
+import { CatalogVersionMismatch, loadSpec, nhcSpecDocument, specNodeId, type SpecDetail } from '../../lib/nhcSpec'
 import { drawerPrice } from '../../lib/price'
 import { routeValue } from '../../lib/route'
 import { hospitalLevel } from '../../lib/session'
@@ -19,6 +20,8 @@ const code = ref('')
 const detail = ref<SpecDetail | null>(null)
 const loading = ref(true)
 const failed = ref(false)
+/** 失败是因为目录版本对不上，而不是网络没问到：文案要分开说。 */
+const mismatch = ref(false)
 const itemsOpen = ref(false)
 const textOpen = ref(false)
 const byId = ref<Map<string, SearchItem>>(new Map())
@@ -74,12 +77,25 @@ function copyPdf() {
 async function load(value: string) {
   loading.value = true
   failed.value = false
+  mismatch.value = false
   // 结果变量声明在 try 外面：块里的 const 降级 ES5 时会提升成 var，
   // 撞上模块级绑定就把同函数里更早的引用顶成 undefined（见 README）。
   let data: Awaited<ReturnType<typeof catalogReady>> | null = null
-  const found = await loadSpec(value)
+  let found: Awaited<ReturnType<typeof loadSpec>> | null = null
+  try {
+    found = await loadSpec(value)
+  } catch (err) {
+    // 网络或服务端错误不是「没有这条规范」：页面显示加载失败，重进还能再问。
+    detail.value = null
+    failed.value = true
+    mismatch.value = err instanceof CatalogVersionMismatch
+    loading.value = false
+    return
+  }
   detail.value = found
   failed.value = !found
+  // 版本对不上只是一句说明：正文照常显示，不再把整页换成报错。
+  mismatch.value = Boolean(found && found.mismatch)
   loading.value = false
   if (!found) return
   // 目录只是用来把编号换成名称和价格，取不到也要让规范正文先看得到。
@@ -120,16 +136,19 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
 <template>
   <view class="yb-page spec-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <HomePill />
+    <LocalApiBadge />
     <view v-if="loading" class="muted pad">{{ t('spec.loading') }}</view>
     <view v-else-if="failed || !spec" class="spec-missing">
       <view class="spec-missing-title">{{ t('spec.notFound') }}</view>
       <view class="muted">{{ t('spec.loadFail') }}</view>
+      <view class="spec-action is-ghost" hover-class="is-press" :hover-stay-time="80" @click="load(code)">{{ t('audit.retry') }}</view>
     </view>
     <template v-else>
       <view class="spec-head">
         <view class="spec-eyebrow">{{ t('spec.eyebrow') }}</view>
         <view class="spec-title">{{ spec.name }}</view>
         <view class="spec-sub">{{ t('spec.code') }} {{ spec.code }} · {{ t('spec.pageLabel', { page: spec.page }) }}</view>
+        <view v-if="mismatch" class="spec-note">{{ t('spec.versionNote') }}</view>
         <view v-if="spec.english" class="spec-english">{{ spec.english }}</view>
       </view>
 
@@ -221,6 +240,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
 .spec-note { margin-top: 14rpx; color: var(--yb-text-3); font-size: 22rpx; line-height: 1.6; }
 .spec-disclaimer { margin: 4rpx 8rpx 0; color: var(--yb-text-3); font-size: 21rpx; line-height: 1.6; }
 .spec-missing { padding: 48rpx 8rpx; }
+.spec-missing .spec-action { margin-top: 24rpx; }
 .spec-missing-title { margin-bottom: 8rpx; color: var(--yb-text); font-size: 32rpx; font-weight: 700; }
 .lang-bo .spec-title { line-height: 1.6; }
 .lang-bo .spec-copy, .lang-bo .spec-note, .lang-bo .spec-disclaimer { line-height: 1.9; }

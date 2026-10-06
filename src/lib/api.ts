@@ -1,11 +1,12 @@
 import { failErrorAt } from './fail'
 import { t } from './i18n'
 import type { MemberInfo } from './member'
+import { QYB_ORIGIN } from './origin'
 import type { SearchItem } from './types'
 
 export type { MemberInfo, MemberTier } from './member'
 
-export const API_BASE = 'https://qhyb.lynkco.site/api'
+export const API_BASE = `${QYB_ORIGIN}/api`
 
 export type AdsConfig = {
   enabled: boolean
@@ -141,6 +142,8 @@ export type CatalogSearchPage = {
   total: number
   counts: CatalogSearchCounts
   items: SearchItem[]
+  /** 服务端回显的实际取数版本。带了 version 的调用方拿来和自己钉住的版本核对。 */
+  catalogVersion?: string
 }
 
 export function mpCatalogSearch(params: {
@@ -152,6 +155,8 @@ export function mpCatalogSearch(params: {
   hc?: string
   offset?: number
   limit?: number
+  /** 钉住的目录版本。带上后服务端只回答那一版，并回显 catalogVersion。 */
+  version?: string
 }) {
   const parts: string[] = []
   const add = (key: string, value: string) => {
@@ -163,6 +168,7 @@ export function mpCatalogSearch(params: {
   add('status', params.status || '')
   add('drug', params.drug || '')
   add('hc', params.hc || '')
+  add('version', params.version || '')
   parts.push(`offset=${Math.max(0, Math.floor(params.offset || 0) || 0)}`)
   parts.push(`limit=${params.limit || 40}`)
   return request<CatalogSearchPage>(`/catalog-search?${parts.join('&')}`, 'GET')
@@ -171,21 +177,39 @@ export function mpCatalogSearch(params: {
 /**
  * 按 id 只要这一条。详情页在整份目录还没下完时用它先画出名称和价格，
  * 不用等搜索包、关系包和耗材包全部到齐。查不到时 item 是 null。
+ * version 是调用方钉住的目录版本：带上后服务端只回答那一版，并回显 catalogVersion。
  */
-export function mpCatalogItem(id: string) {
-  return request<{ ok: boolean; item: SearchItem | null }>(`/catalog-search?id=${encodeURIComponent(id)}`, 'GET')
+export function mpCatalogItem(id: string, version = '') {
+  const v = version ? `&version=${encodeURIComponent(version)}` : ''
+  return request<{ ok: boolean; item: SearchItem | null; catalogVersion?: string }>(`/catalog-search?id=${encodeURIComponent(id)}${v}`, 'GET')
 }
 
-/** 收费项目对应的技术规范。byItem 给出全部规范编号，合并项不会被截成其中一条。 */
-export function mpNhcSpecLinks(ids: string[]) {
+/** 合并项目里的一个组成项目，以及它对应的规范编号。hasSpec 为假表示没有规范，页面照样要列出来。 */
+export type NhcConstituent = {
+  name: string
+  id: string
+  code: string
+  executeAt?: string
+  specCodes: string[]
+  hasSpec: boolean
+  specVersion?: string
+  olderThanItem?: boolean
+}
+
+/** 收费项目对应的技术规范。byItem 给出全部规范编号，合并项不会被截成其中一条。
+ *  catalogVersion 是服务端回答时在用的目录版本，调用方拿来和自己钉住的版本核对。
+ *  constituents 是合并项目的全部组成项目，数量不限，没有规范的也在里面。 */
+export function mpNhcSpecLinks(ids: string[], version = '') {
   const list = encodeURIComponent(ids.join(','))
-  return request<{ ok: boolean; items: NhcSpecRow[]; byItem: Record<string, string[]> }>(`/nhc-spec?ids=${list}`, 'GET')
+  const v = version ? `&v=${encodeURIComponent(version)}` : ''
+  return request<{ ok: boolean; items: NhcSpecRow[]; byItem: Record<string, string[]>; constituents?: NhcConstituent[]; merged?: boolean; catalogVersion?: string }>(`/nhc-spec?ids=${list}${v}`, 'GET')
 }
 
 /** 一条技术规范，以及由它形成的收费项目（只给编号，名称用本地目录解析）。 */
-export function mpNhcSpecItems(code: string) {
-  return request<{ ok: boolean; spec?: NhcSpecRow; items: string[]; total: number; error?: string }>(
-    `/nhc-spec?code=${encodeURIComponent(code)}`,
+export function mpNhcSpecItems(code: string, version = '') {
+  const v = version ? `&v=${encodeURIComponent(version)}` : ''
+  return request<{ ok: boolean; spec?: NhcSpecRow; items: string[]; total: number; error?: string; catalogVersion?: string }>(
+    `/nhc-spec?code=${encodeURIComponent(code)}${v}`,
     'GET',
   )
 }
@@ -293,11 +317,153 @@ export function mpAdReward(token: string) {
   return request<MpProfile>('/mp/ad-reward', 'POST', {}, token)
 }
 
+/**
+ * 通用关联接口。version 是小程序钉住的目录版本，服务端按它回答并回显 catalogVersion；
+ * 要一个历史版本而那一版不在时，服务端报错而不是退回最新。
+ */
+export type KnowledgeRelation = {
+  id: string
+  fromId: string
+  toId: string
+  type: string
+  basis: string
+  evidenceIds: string[]
+  reviewStatus: string
+  region: string
+  sourceVersion: string
+  effectiveFrom?: string
+  effectiveTo?: string
+  ruleVersion?: string
+  legacyRel?: string
+}
+
+export type KnowledgePage = {
+  ok: boolean
+  entityId: string
+  nodes: Array<{ id: string }>
+  relations: KnowledgeRelation[]
+  groups: Array<{ type: string; count: number }>
+  total: number
+  nextCursor: string
+  partial: boolean
+  partialReason: string
+  schemaVersion: string
+  catalogVersion: string
+}
+
+export type KnowledgeEvidence = {
+  id: string
+  relationId: string
+  fromId: string
+  toId: string
+  legacyRel?: string
+  quote: string
+  quoteAvailable: boolean
+  nature: string
+  basis: string
+  region: string
+  scope: string
+  reviewStatus: string
+  sourceVersion: string
+  ruleVersion?: string
+  sourceHash: string
+}
+
+export function mpKnowledgeRelations(params: { entityId: string; version?: string; type?: string; basis?: string; cursor?: string }) {
+  const parts: string[] = []
+  const add = (key: string, value: string) => {
+    if (value) parts.push(`${key}=${encodeURIComponent(value)}`)
+  }
+  add('entityId', params.entityId)
+  add('version', params.version || '')
+  add('type', params.type || '')
+  add('basis', params.basis || '')
+  add('cursor', params.cursor || '')
+  return request<KnowledgePage>(`/knowledge/relations?${parts.join('&')}`, 'GET')
+}
+
+export function mpKnowledgeEvidence(id: string, version = '') {
+  const v = version ? `?version=${encodeURIComponent(version)}` : ''
+  return request<{ ok: boolean; evidence: KnowledgeEvidence; catalogVersion: string }>(`/knowledge/evidence/${encodeURIComponent(id)}${v}`, 'GET')
+}
+
+/** AI 解读。每句都带证据编号，价格、支付类别和日期同样引用目录原文，不隐藏。 */
+export type AiStatement = { text: string; evidenceIds: string[] }
+export type AiBlock = { title: string; statements: AiStatement[] }
+export type AiEvidence = {
+  id: string
+  quote: string
+  field: string
+  label: string
+  value: string
+  sourceHash: string
+  entityId: string
+  catalogVersion: string
+  region: string
+}
+export type AiInterpretation = {
+  entityId: string
+  productId?: string
+  catalogVersion: string
+  knowledgeRevision: string
+  language: string
+  state: string
+  blocks: AiBlock[]
+  missing: string[]
+  sourceHashes: string[]
+  // 这份解读实际引用的证据，带原文和 sourceHash。没有离线产物时是空数组。
+  evidences?: AiEvidence[]
+  model: string
+  promptVersion: string
+  schemaVersion: string
+  generatedAt: string
+  reviewStatus: string
+}
+
+export function mpAiInterpretation(entityId: string, version = '', lang = 'zh', token?: string) {
+  const parts = [`lang=${encodeURIComponent(lang)}`]
+  if (version) parts.push(`version=${encodeURIComponent(version)}`)
+  return request<{ ok: boolean; interpretation: AiInterpretation; catalogVersion: string }>(
+    `/ai/interpretations/${encodeURIComponent(entityId)}?${parts.join('&')}`,
+    'GET',
+    undefined,
+    token,
+  )
+}
+
+/** 提问。回答按目录原文逐字引用，或者明确说明为什么不答。token 是当前登录身份。 */
+export function mpAiAsk(body: { question: string; entityId: string; version?: string; language?: string }, token?: string) {
+  return request<{ ok: boolean; answer: { id: string; state: string; reused: boolean } }>('/ai/questions', 'POST', body, token)
+}
+
+/** 取一份回答。answer 为空表示这个问题被拒绝了，原因在 reason 里，不是还没生成。 */
+export type AiAnswer = {
+  id: string
+  state: string
+  question: string
+  entityId: string
+  language: string
+  catalogVersion: string
+  region: string
+  answer: string
+  statements: AiStatement[]
+  citations: AiEvidence[]
+  missing: string[]
+  conflicts: string[]
+  reason: string
+  code: string
+  created: number
+}
+
+export function mpAiAnswer(id: string, token?: string) {
+  return request<{ ok: boolean; answer: AiAnswer }>(`/ai/answers/${encodeURIComponent(id)}`, 'GET', undefined, token)
+}
+
 export function avatarSrc(path?: string) {
   if (!path) return ''
   if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('wxfile://') || path.startsWith('http://tmp') || path.startsWith('/static/')) {
     return path
   }
-  if (path.startsWith('/')) return `https://qhyb.lynkco.site${path}`
+  if (path.startsWith('/')) return `${QYB_ORIGIN}${path}`
   return path
 }

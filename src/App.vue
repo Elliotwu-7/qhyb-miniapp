@@ -19,10 +19,6 @@ onShow(() => {
 })
 </script>
 
-<template>
-  <view />
-</template>
-
 <style lang="scss">
 @import './styles/yb.scss';
 </style>

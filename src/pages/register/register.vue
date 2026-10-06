@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import PrivacyPrompt from '../../components/PrivacyPrompt.vue'
 import HomePill from '../../components/HomePill.vue'
+import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import { failMessage } from '../../lib/fail'
 import { localeClass, t } from '../../lib/i18n'
 import {
@@ -107,6 +108,7 @@ onUnload(() => setPrivacyPromptActive(false))
 <template>
   <view class="yb-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <HomePill />
+    <LocalApiBadge />
     <view class="login-hero yb-in">
       <button class="avatar-pick" open-type="chooseAvatar" @chooseavatar="onChooseAvatar">
         <image class="avatar-preview" :src="preview" mode="aspectFill" />

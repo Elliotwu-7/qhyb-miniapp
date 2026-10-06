@@ -230,17 +230,21 @@ export function addDrugClassEdges(edges: CatalogEdge[], byId: Map<string, Search
  */
 /** 邻接表只由边和端点在不在决定，和中心无关。换中心时重算整张表是白做的：
  *  同一组边和同一张 id 表算出来的结果缓存起来，边或节点变了自然对不上。 */
+/** 同一对端点可以同时有好几条关系（一条官方审核规则、一条推断名称）。
+ *  图上仍然只摆一个邻居节点，但关系一条都不能丢，所以这里按对存成列表。 */
+export type PairRelation = { rel: string; src: string }
+
 const adjacencyCache: {
   edges: CatalogEdge[] | null
   byId: Map<string, SearchItem> | null
   adjacency: Map<string, Set<string>>
-  pairRel: Map<string, string>
+  pairRel: Map<string, PairRelation[]>
 } = { edges: null, byId: null, adjacency: new Map(), pairRel: new Map() }
 
 function adjacencyOf(edges: CatalogEdge[], byId: Map<string, SearchItem>) {
   if (adjacencyCache.edges === edges && adjacencyCache.byId === byId) return adjacencyCache
   const adjacency = new Map<string, Set<string>>()
-  const pairRel = new Map<string, string>()
+  const pairRel = new Map<string, PairRelation[]>()
   edges.forEach((edge) => {
     if (!byId.has(edge.drugId) || !byId.has(edge.serviceId)) return
     const near = adjacency.get(edge.drugId)
@@ -250,14 +254,33 @@ function adjacencyOf(edges: CatalogEdge[], byId: Map<string, SearchItem>) {
     if (far) far.add(edge.drugId)
     else adjacency.set(edge.serviceId, new Set([edge.drugId]))
     const pair = [edge.drugId, edge.serviceId].sort().join('\u0000')
-    const previous = pairRel.get(pair)
-    if (!previous || (REL_RANK[edge.rel] || 0) > (REL_RANK[previous] || 0)) pairRel.set(pair, edge.rel)
+    const list = pairRel.get(pair)
+    const entry = { rel: edge.rel, src: edge.src }
+    if (list) {
+      if (!list.some((item) => item.rel === entry.rel && item.src === entry.src)) list.push(entry)
+    } else pairRel.set(pair, [entry])
   })
   adjacencyCache.edges = edges
   adjacencyCache.byId = byId
   adjacencyCache.adjacency = adjacency
   adjacencyCache.pairRel = pairRel
   return adjacencyCache
+}
+
+/**
+ * 关系排序先看来源性质、再看关系类型。
+ * 原文里写明的对应（官方审核规则、技术规范）不能被一条推断出来的名称关系盖掉；
+ * 同分类只表示目录归类相近，排在最末。关系类型本身不再被当成可信度。
+ */
+function provenanceOf(src: string): number {
+  if (src === 'official' || src === 'nhc-spec') return 3
+  if (src === 'catalog-class') return 1
+  return 2
+}
+
+/** 同一对端点的多条关系：来源更硬的在前，来源相同再按关系类型。 */
+export function rankRelations(list: PairRelation[]): PairRelation[] {
+  return list.slice().sort((x, y) => provenanceOf(y.src) - provenanceOf(x.src) || (REL_RANK[y.rel] || 0) - (REL_RANK[x.rel] || 0))
 }
 
 export function buildStar(
@@ -290,10 +313,11 @@ export function buildStar(
   if (!centerItem) return { nodes, links, center: centerId, dropped }
 
   const around = adjacency.get(centerId)
-  if (!around || !around.size) return { nodes, links, center: centerId, dropped }
 
-  Array.from(around).forEach((id) => {
-    const rel = pairRel.get([centerId, id].sort().join('\u0000')) || 'text'
+
+  Array.from(around || []).forEach((id) => {
+    const rels = rankRelations(pairRel.get([centerId, id].sort().join('\u0000')) || [])
+    const rel = rels.length ? rels[0].rel : 'text'
     const slot = bucket.find((item) => item.rel === rel)
     if (slot) slot.ids.push(id)
     else bucket.push({ rel, ids: [id] })
@@ -351,7 +375,7 @@ export function buildStar(
     hcKind: isConsumable(centerItem) ? centerItem.hcKind : undefined,
     drugKind: isDrug(centerItem) ? centerItem.kind : undefined,
     limited: isLimitedDrug(centerItem),
-    degree: around.size,
+    degree: around ? around.size : 0,
     rel: '',
     x: 0,
     y: 0,
@@ -382,10 +406,14 @@ export function buildStar(
     cursor += item.ids.length * arc + (gi === ring.length - 1 ? 0 : GROUP_GAP)
   })
 
-  // 每个非中心节点都恰好有一条到中心的边，关系类型就存在节点上。
+  // 每个邻居到中心的关系可能不止一条（官方审核规则和推断名称可以同时存在），
+  // 画布上每条关系各画一条线，位置重合也不丢关系。
   nodes.forEach((node, i) => {
+    const rels: PairRelation[] = []
     if (i === 0) return
-    links.push({ a: 0, b: i, rel: node.rel })
+    rankRelations(pairRel.get([centerId, node.id].sort().join('\u0000')) || []).forEach((item) => rels.push(item))
+    if (!rels.length) rels.push({ rel: node.rel, src: '' })
+    rels.forEach((item) => links.push({ a: 0, b: i, rel: item.rel }))
   })
 
   return { nodes, links, center: centerId, dropped }

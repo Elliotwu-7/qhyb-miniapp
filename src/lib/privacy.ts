@@ -16,7 +16,8 @@ let active = false
 let pending: Resolver[] = []
 
 function platform(): PrivacyPlatform {
-  return (typeof wx !== 'undefined' ? wx : uni) as unknown as PrivacyPlatform
+  const host = globalThis as { wx?: PrivacyPlatform }
+  return host.wx !== undefined ? host.wx : (uni as unknown as PrivacyPlatform)
 }
 
 function settle(result: { event: 'agree' | 'disagree'; buttonId?: string }) {

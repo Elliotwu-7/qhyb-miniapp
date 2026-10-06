@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { QYB_ORIGIN } from './origin'
 
 export const tibetanFontReady = ref(false)
 let loading = false
@@ -11,7 +12,7 @@ export function ensureTibetanFont() {
     uni.loadFontFace({
       global: true,
       family: 'QhybTibetan',
-      source: 'url("https://qhyb.lynkco.site/fonts/NotoSerifTibetan-Regular.ttf")',
+      source: `url("${QYB_ORIGIN}/fonts/NotoSerifTibetan-Regular.ttf")`,
       success: () => { tibetanFontReady.value = true; loading = false },
       fail: () => { loading = false },
     })

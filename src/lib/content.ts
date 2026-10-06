@@ -1,5 +1,6 @@
 import { computed, inject, provide, ref, watch, type InjectionKey, type Ref, type ComputedRef } from 'vue'
 import { locale, t, type AppLocale } from './i18n'
+import { QYB_ORIGIN } from './origin'
 import { reviewedName, registerReferenceTerm } from './search-terms'
 
 type ContentLocale = Exclude<AppLocale, 'zh'>
@@ -27,7 +28,7 @@ function enqueue(language: ContentLocale, text: string) {
 function request(language: ContentLocale, texts: string[]): Promise<Array<string | null>> {
   return new Promise((resolve, reject) => {
     uni.request({
-      url: 'https://qhyb.lynkco.site/api/content/translate',
+      url: `${QYB_ORIGIN}/api/content/translate`,
       method: 'POST',
       data: { language, texts },
       timeout: 120000,

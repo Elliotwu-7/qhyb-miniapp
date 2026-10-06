@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import ContentNotice from '../../components/ContentNotice.vue'
 import HomePill from '../../components/HomePill.vue'
+import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import { mpRefItem, mpRefMeta, mpRefSearch, type RefItem, type RefMeta, type RefMetaDataset } from '../../lib/api'
 import { localeClass, t } from '../../lib/i18n'
 import { REF_PAGE_SIZE, REF_PART_LIMIT, REF_SCOPES, activeDataset, refDetailRows, refFieldLabel, refKindLabel, refScopeClass, refScopeCount, refScopeLabel } from '../../lib/refData'
@@ -220,6 +221,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ ref: openI
 <template>
   <view class="yb-page ref-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <HomePill />
+    <LocalApiBadge />
     <view class="ref-head">
       <view class="ref-eyebrow">{{ t('ref.eyebrow') }}</view>
       <view class="ref-title">{{ t('ref.title') }}</view>

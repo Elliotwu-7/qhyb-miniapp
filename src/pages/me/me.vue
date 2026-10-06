@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
+import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import { avatarSrc } from '../../lib/api'
 import { copyFeedbackWeChat } from '../../lib/contact'
 import { failMessage } from '../../lib/fail'
@@ -200,6 +201,7 @@ onShareTimeline(() => ({
 
 <template>
   <view class="yb-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
+    <LocalApiBadge />
     <view v-if="!registered" class="member-card yb-in is-guest">
       <view class="member-head">
         <image class="member-logo" src="/static/avatar-default.png" mode="aspectFill" />

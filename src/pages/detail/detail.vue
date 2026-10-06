@@ -7,11 +7,12 @@ import { useContentTranslation } from '../../lib/content'
 import { fitClass } from '../../lib/fit'
 import HopList from '../../components/HopList.vue'
 import HomePill from '../../components/HomePill.vue'
+import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import { auditGroupsOf, fetchHcDetail, fetchItemDetail, relatedOf } from '../../lib/data'
 import { enableShare, shareQuery } from '../../lib/share'
 import { findParentItem, mergeAtNote, resolveGuide } from '../../lib/guide'
 import { auditRuleText, categoryLabel, drugKindText, hcKindText, localeClass, payLabel, pharmacopoeiaText, t } from '../../lib/i18n'
-import { loadItemSpecs, type NhcSpecItem } from '../../lib/nhcSpec'
+import { CatalogVersionMismatch, loadItemSpecs, pinnedCatalogVersion, type NhcSpecItem, type SpecConstituent } from '../../lib/nhcSpec'
 import { mpCatalogItem, mpPharmacopoeia, type PharmacopoeiaHit } from '../../lib/api'
 import { decorateHistory, drawerPrice, historyTitle, levelLabel, priceText, sortHistory } from '../../lib/price'
 import { hospitalLevel } from '../../lib/session'
@@ -52,6 +53,17 @@ const histOpen = ref(false)
 /** 本条目对应的技术规范（定价的上游）。多条时直接在本页列出，逐条进规范页。 */
 const specCodes = ref<string[]>([])
 const specRows = ref<NhcSpecItem[]>([])
+/** 规范这一块自己的失败：它挂了不能让整页详情跟着显示失败。 */
+const specError = ref(false)
+/** 规范没问到是因为目录版本对不上。正文照常显示，只在规范这一块加一句说明，并允许重试一次。 */
+const specMismatch = ref(false)
+/** 合并项目的全部组成项目，每条都能点进它自己的规范；没有规范的也列在这里。 */
+const specConstituents = ref<SpecConstituent[]>([])
+/** 只有合并项目才为真。非合并项目的 constituents 里也有一行（它自己），不能拿行数判断。 */
+const specMerged = ref(false)
+/** 规范版本早于收费项目的执行年份。旧规范照样显示，只加一句标注。 */
+const specOlder = ref(false)
+const specVersionText = ref('')
 /** 药品在《中国药典》2025年版里的出处。药典库在服务端，按药品名单条问。 */
 const pharmaHits = ref<PharmacopoeiaHit[]>([])
 /** 耗材明细（规格、价格、版本沿革）另走一个分片；服务项目和药品这边一直是空的。 */
@@ -276,6 +288,40 @@ function openSpec(code: string) {
   uni.navigateTo({ url: `/pages/spec/spec?code=${encodeURIComponent(code)}` })
 }
 
+/** 组成项目这一行的第二行字：规范名和版本，或「暂无技术规范」。 */
+function specRowMeta(part: SpecConstituent, code: string) {
+  if (!code) return t('spec.none')
+  const row = specRows.value.find((item) => item.code === code)
+  const head = `${part.code} · ${row ? row.name : code}`
+  return part.specVersion ? `${head} · ${part.specVersion}` : head
+}
+
+/** 规范这一块单独重问一遍：只动规范，不让整页详情重新加载。版本对不上也照样把规范画出来。 */
+async function retrySpecs() {
+  const cur = item.value
+  let again: Awaited<ReturnType<typeof loadItemSpecs>> | null = null
+  if (!cur) return
+  specError.value = false
+  specMismatch.value = false
+  try {
+    again = await loadItemSpecs(cur.id)
+  } catch (err) {
+    specError.value = true
+    return err
+  }
+  if (again.failed) {
+    specError.value = true
+    return
+  }
+  specCodes.value = again.codes
+  specRows.value = again.specs
+  specConstituents.value = again.constituents
+  specMerged.value = again.merged
+  specMismatch.value = again.mismatch
+  specOlder.value = again.constituents.some((row) => row.olderThanItem)
+  specVersionText.value = (again.constituents.find((row) => row.specVersion) || { specVersion: '' }).specVersion
+}
+
 function openLabel() {
   const cur = item.value
   if (!cur) return
@@ -311,26 +357,50 @@ async function loadDetail() {
   let hcPromise: Promise<HcDetail> | null = null
   let firstDetail: Promise<ItemDetail> | null = null
   let parentItem: SearchItem | null = null
+  // 钉住的版本号同样声明在 try 外面：留在里面会被压成和参数撞名的 const/let，
+  // 降级 ES5 时提升成 var 会把上面的引用顶掉。取值逻辑没变。
+  let pinned = ''
+  // 目录请求和已知编号也留在 try 外面，理由同上（见 321 行）。
+  let catalogPromise: ReturnType<typeof catalogReady> | null = null
+  let knownId = ''
   try {
     // 目录还没下完时，先按 id 问服务端要这一条，把名称和价格画出来。
     // 整份目录是好几兆的包，点一条详情不该白等它全部到齐。
     // 关联、父项和审核规则仍要等目录，它们依赖整本关系表，不是这一条能给的。
     // 先把目录下载发起去，再决定要不要问这一条：目录已在内存里时不再多走一趟；
     // 没缓存时，这一条和整包同时在路上，哪条先到就先画哪条。
-    const catalogPromise = catalogReady()
-    const knownId = drugId || id
+    catalogPromise = catalogReady()
+    knownId = drugId || id
     // 目录已经在内存里（先在首页搜过）时不必多走这一趟；重试时条目已经在手上，同理。
     previewHit = item.value || undefined
     // knownId 为空说明路由上既没带 id 也没带 drug（分享链接被截断、或从历史里点了
     // 一条已经没了的记录）。以前这里照样发一趟 ?id=，服务端只能回 200 + 空，
     // 白等一个来回；线上日志里那两条 `GET /api/catalog-search?id= HTTP/1.1` 就是它。
     if (!previewHit && knownId && !catalogCached()) {
+      // 预览的名称和价格必须来自钉住的那一版。版本号取不到就停在这里：
+      // 不带空版本去问现行目录，也不把现行目录的名称和价格画出来。
+      // 下面的重试按钮会再走一遍 loadDetail。
+      pinned = ''
       try {
-        preview = await mpCatalogItem(knownId)
+        pinned = await pinnedCatalogVersion()
+      } catch {
+        pinned = ''
+      }
+      if (!pinned) {
+        error.value = t('detail.versionUnknown')
+        return
+      }
+      try {
+        preview = await mpCatalogItem(knownId, pinned)
       } catch {
         preview = null
       }
-      previewHit = preview?.item || undefined
+      if (!preview || preview.catalogVersion !== pinned) {
+        preview = null
+        error.value = t('detail.previewMismatch')
+        return
+      }
+      previewHit = preview.item || undefined
     }
     found = previewHit
     if (found && !(drugId && !isDrug(found))) {
@@ -411,11 +481,32 @@ async function loadDetail() {
       // 只有内涵/调价历史这一块没拿到，上面的条目信息照常显示
       detailError.value = err instanceof Error ? err.message : t('detail.loadFail')
     }
-    // 规范拿不到就不显示这个入口，不要摆一个点了没反应的角标。
-    // loadItemSpecs 自己吞掉网络错误，返回空列表。
-    itemSpecs = await specsPromise
-    specCodes.value = itemSpecs.codes
-    specRows.value = itemSpecs.specs
+    // 规范这一块自己算成败：没问到只在这里记一笔，不让整页详情变成加载失败。
+    // 失败结果不带 failed 之外的内容，也不能当成「这个项目没有规范」显示。
+    // 版本对不上不再把规范整块换成一句话：正文照常显示，只加一句说明，并留着重试。
+    try {
+      itemSpecs = await specsPromise
+    } catch (err) {
+      if (!(err instanceof CatalogVersionMismatch)) throw err
+      specMismatch.value = true
+      itemSpecs = null
+    }
+    if (itemSpecs && !itemSpecs.failed) {
+      specError.value = false
+      specCodes.value = itemSpecs.codes
+      specRows.value = itemSpecs.specs
+      specConstituents.value = itemSpecs.constituents
+      specMerged.value = itemSpecs.merged
+      specMismatch.value = itemSpecs.mismatch
+      specOlder.value = itemSpecs.constituents.some((row) => row.olderThanItem)
+      specVersionText.value = (itemSpecs.constituents.find((row) => row.specVersion) || { specVersion: '' }).specVersion
+    } else if (itemSpecs) {
+      specError.value = true
+      specCodes.value = []
+      specRows.value = []
+      specConstituents.value = []
+      specMerged.value = false
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : t('detail.loadFail')
   } finally {
@@ -470,6 +561,7 @@ onShareTimeline(() => {
 <template>
   <view class="yb-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <HomePill />
+    <LocalApiBadge />
     <ContentNotice />
     <!-- 条目信息（名称、价格、关联网络）在目录里就是现成的，先画出来；
          内涵和调价历史要另拉一个分片，由 GuideBlock 和下面的历史块各自显示载入中。
@@ -587,26 +679,57 @@ onShareTimeline(() => {
         <text class="label-entry-arrow">›</text>
       </view>
 
-      <view v-if="specCodes.length === 1" class="label-entry" hover-class="is-press" :hover-stay-time="80" @click="openSpec(specCodes[0])">
-        <view class="label-entry-main">
-          <view class="label-entry-title">{{ t('spec.head') }}</view>
-          <view class="label-entry-sub">{{ t('spec.openOne') }}</view>
-        </view>
-        <text class="label-entry-arrow">›</text>
-      </view>
-
-      <view v-else-if="specRows.length" class="usage-block">
+      <!-- 规范比收费项目旧是常态，版本对不上也是常态：两种情况都只加一句说明，正文照常列在下面。
+           合并项目按组成项目逐条列，没有规范的也占一行，标「暂无技术规范」。 -->
+      <view v-if="specError" class="usage-block">
         <view class="usage-head">
           <text class="usage-title">{{ t('spec.head') }}</text>
+          <text class="usage-more" hover-class="is-press" :hover-stay-time="80" @click="retrySpecs">{{ t('graph.specRetry') }}</text>
         </view>
-        <view class="usage-body">{{ t('spec.openMany', { count: specRows.length }) }}</view>
-        <view v-for="row in specRows" :key="row.code" class="detail-spec" hover-class="is-press" :hover-stay-time="80" @click="openSpec(row.code)">
-          <view class="detail-spec-main">
-            <text class="detail-spec-name">{{ row.name }}</text>
-            <text class="detail-spec-meta">{{ row.code }} · {{ t('spec.pageLabel', { page: row.page }) }}</text>
+        <view class="usage-body">{{ t('graph.specLoadFail') }}</view>
+      </view>
+
+      <view v-else-if="!specMerged && specCodes.length === 1" class="usage-block">
+        <view class="label-entry" hover-class="is-press" :hover-stay-time="80" @click="openSpec(specCodes[0])">
+          <view class="label-entry-main">
+            <view class="label-entry-title">{{ t('spec.head') }}</view>
+            <view class="label-entry-sub">{{ t('spec.openOne') }}</view>
           </view>
-          <text class="detail-spec-arrow">›</text>
+          <text class="label-entry-arrow">›</text>
         </view>
+        <view v-if="specOlder" class="usage-body">{{ t('spec.older', { version: specVersionText }) }}</view>
+        <view v-if="specMismatch" class="usage-body">{{ t('spec.versionNote') }}</view>
+      </view>
+
+      <view v-else-if="specRows.length || specConstituents.length" class="usage-block">
+        <view class="usage-head">
+          <text class="usage-title">{{ t('spec.head') }}</text>
+          <text v-if="specMismatch" class="usage-more" hover-class="is-press" :hover-stay-time="80" @click="retrySpecs">{{ t('graph.specRetry') }}</text>
+        </view>
+        <view v-if="specMerged" class="usage-body">{{ t('spec.constituents', { count: specConstituents.length }) }}</view>
+        <view v-else-if="!specConstituents.length" class="usage-body">{{ t('spec.openMany', { count: specRows.length }) }}</view>
+        <view v-if="specOlder" class="usage-body">{{ t('spec.older', { version: specVersionText }) }}</view>
+        <view v-if="specMismatch" class="usage-body">{{ t('spec.versionNote') }}</view>
+        <template v-if="specConstituents.length">
+          <template v-for="part in specConstituents" :key="part.id || part.name">
+            <view v-for="code in (part.specCodes.length ? part.specCodes : [''])" :key="part.id + ':' + code" class="detail-spec" :hover-class="code ? 'is-press' : ''" :hover-stay-time="80" @click="code && openSpec(code)">
+              <view class="detail-spec-main">
+                <text class="detail-spec-name">{{ ct(part.name) }}</text>
+                <text class="detail-spec-meta">{{ specRowMeta(part, code) }}</text>
+              </view>
+              <text v-if="code" class="detail-spec-arrow">›</text>
+            </view>
+          </template>
+        </template>
+        <template v-else>
+          <view v-for="row in specRows" :key="row.code" class="detail-spec" hover-class="is-press" :hover-stay-time="80" @click="openSpec(row.code)">
+            <view class="detail-spec-main">
+              <text class="detail-spec-name">{{ row.name }}</text>
+              <text class="detail-spec-meta">{{ row.code }} · {{ t('spec.pageLabel', { page: row.page }) }}</text>
+            </view>
+            <text class="detail-spec-arrow">›</text>
+          </view>
+        </template>
       </view>
 
       <view v-if="!drug && !consumable && stopped && item.successors.length" class="alert alert-danger">
@@ -825,6 +948,9 @@ onShareTimeline(() => {
       <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="openGraph">{{ t('detail.graph') }}</view>
       <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="copyCode">{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</view>
     </view>
+    <!-- 前三个分支都没命中（条目不在加载也不在报错，或条目在但三类内容都没算出）时，
+         这里必须显式报错：再往下没有分支，落空就是整页空白。 -->
+    <view v-else class="muted pad">{{ t('detail.loadFail') }}<button class="yb-btn is-ghost" @click="loadDetail">{{ t('audit.retry') }}</button></view>
   </view>
 </template>
 

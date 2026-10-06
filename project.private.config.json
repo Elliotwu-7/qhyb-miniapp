@@ -2,7 +2,7 @@
   "libVersion": "3.17.3",
   "projectname": "qhyb-miniapp",
   "setting": {
-    "urlCheck": true,
+    "urlCheck": false,
     "coverView": true,
     "lazyloadPlaceholderEnable": false,
     "skylineRenderEnable": false,

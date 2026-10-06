@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "dev:mp-weixin": "uni -p mp-weixin",
-    "build:mp-weixin": "uni build -p mp-weixin"
+    "dev:mp-weixin:local": "uni -p mp-weixin --mode localapi",
+    "build:mp-weixin": "node scripts/build_keep_dir.mjs",
+    "build:mp-weixin:local": "node scripts/build_keep_dir.mjs --mode localapi"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-4080520251106001",

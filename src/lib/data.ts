@@ -6,8 +6,9 @@ import { t } from './i18n'
 import { prepareSearchItems } from './search'
 import { resetCatalogProgress, stepCatalogProgress } from './progress'
 import { DRUG_KIND_LABEL, isDrug, type AuditGroup, type AuditRow, type CatalogEdge, type CatalogMeta, type ConsumableKind, type DrugItem, type DrugKind, type HcDetail, type HcLink, type HcSpecRow, type HcVariant, type HcVersionRow, type ItemDetail, type PriceEvent, type SearchItem, type Successor } from './types'
+import { QYB_ORIGIN } from './origin'
 
-export const DATA_BASE = 'https://qhyb.lynkco.site/data'
+export const DATA_BASE = `${QYB_ORIGIN}/data`
 
 export function djb2(text: string): number {
   let h = 5381
@@ -102,7 +103,7 @@ export function catalogBase(): Promise<string> {
   if (!releasePromise) {
     releasePromise = requestRawJson<{ id?: string; base?: string }>(`${DATA_BASE}/release.json?t=${Date.now()}`, false).then((release) => {
       if (!release.id || !/^v\d{14}-[0-9a-f]{12}$/.test(release.id) || release.base !== `/catalog/${release.id}`) throw new Error(t('audit.invalidData'))
-      return `https://qhyb.lynkco.site${release.base}`
+      return `${QYB_ORIGIN}${release.base}`
     }).catch((err) => { releasePromise = null; throw err })
   }
   return releasePromise
@@ -592,7 +593,10 @@ export function unpackHcLinks(pack: { links?: unknown }): HcLink[] {
  */
 export function hcEdgeOf(link: HcLink): CatalogEdge | null {
   if (!link.b || !link.a) return null
-  return { drugId: link.a, serviceId: link.b, rel: link.rel, src: 'hc' }
+  // neihan 只有 a、b 为空，上面已经返回了，到这里只剩 audit 和 hcclass，
+  // 两者都在 CatalogEdge 的关系类型里。显式收窄是为了不把 HcRel 直接塞进去。
+  const rel: CatalogEdge['rel'] = link.rel === 'audit' ? 'audit' : 'hcclass'
+  return { drugId: link.a, serviceId: link.b, rel, src: 'hc' }
 }
 
 export function unpackHcDetail(raw: Record<string, unknown> | undefined, kind: ConsumableKind): HcDetail {

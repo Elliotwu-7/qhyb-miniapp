@@ -67,6 +67,12 @@
       "style": {
         "navigationBarTitleText": "参考资料汇编"
       }
+    },
+    {
+      "path": "pages/relations/relations",
+      "style": {
+        "navigationBarTitleText": "关联浏览"
+      }
     }
   ],
   "tabBar": {

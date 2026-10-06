@@ -61,6 +61,16 @@ page {
   --yb-banner-merge-border: #f5c07a;
   --yb-btn: #2660ff;
   --yb-btn-fg: #ffffff;
+  --yb-rel-spec: #0f766e;
+  --yb-rel-succession: #b54708;
+  --yb-rel-mention: #2563eb;
+  --yb-rel-audit: #7c3aed;
+  --yb-rel-class: #64748b;
+  --yb-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --yb-duration-press: 120ms;
+  --yb-duration-state: 180ms;
+  --yb-duration-panel: 240ms;
+  --yb-duration-view: 260ms;
   color: var(--yb-text);
   background: var(--yb-bg);
   font-size: 28rpx;

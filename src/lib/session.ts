@@ -119,7 +119,7 @@ async function refreshLogin() {
   return loginRequest
 }
 
-async function withAuth<T>(fn: (token: string) => Promise<T>): Promise<T> {
+export async function withAuth<T>(fn: (token: string) => Promise<T>): Promise<T> {
   if (!token.value) await refreshLogin()
   if (!token.value) throw new Error(sessionError.value || t('error.loginFirst'))
   // msg 声明在 try 外面：catch 块里的 const 降级成 ES5 会提升成 var，见 README

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
+import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import { copyFeedbackWeChat } from '../../lib/contact'
 import { openPrivacyContract } from '../../lib/privacy'
 import { enableShare } from '../../lib/share'
@@ -27,6 +28,7 @@ onShareTimeline(() => ({
 
 <template>
   <view class="yb-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
+    <LocalApiBadge />
     <view class="surface yb-in">
       <view class="section-label">{{ t('about.function') }}</view>
       <view class="p">{{ t('about.function1') }}</view>

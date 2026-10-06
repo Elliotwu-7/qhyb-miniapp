@@ -4,6 +4,7 @@ import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/un
 import DrugLabel from '../../components/DrugLabel.vue'
 import ContentNotice from '../../components/ContentNotice.vue'
 import HomePill from '../../components/HomePill.vue'
+import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import { useContentTranslation } from '../../lib/content'
 import { fetchDrugLabels, LABEL_ROWS, type DrugLabel as DrugLabelData } from '../../lib/data'
 import { drugKindText, localeClass, t } from '../../lib/i18n'
@@ -109,6 +110,7 @@ onShareTimeline(() => ({
 <template>
   <view class="yb-page label-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <HomePill />
+    <LocalApiBadge />
     <!-- 不再单起一行「说明书」小标题：导航栏已经写着「药品说明书」，
          下面的卡片头还有一条，三处重复。 -->
     <view class="label-hero">

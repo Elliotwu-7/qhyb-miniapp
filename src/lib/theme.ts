@@ -70,7 +70,9 @@ export function applyChrome(mode = themeMode.value) {
       color: dark ? '#8b95a8' : '#6b7280',
       selectedColor: dark ? '#7aa0ff' : '#2660ff',
       backgroundColor: dark ? '#1a2030' : '#ffffff',
-      borderStyle: dark ? 'white' : 'black',
+      // borderStyle 只有 black / white 两档，画在底栏上沿。夜间底栏是 #1a2030，
+      // 用 white 会在页面最底下留一条白线，black 在深色底上才看不出来。
+      borderStyle: 'black',
       fail() {},
     }),
   )

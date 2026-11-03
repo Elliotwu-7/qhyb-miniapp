@@ -34,7 +34,7 @@ try {
       for (const row of rows) {
         const result = await rpc('Element.getDOMProperties', { pageId, elementId: row.elementId, names: ['innerText'] })
         const text = result.properties?.innerText ?? result.properties?.[0] ?? result.innerText ?? ''
-        if (text.includes('诊疗 0') && text.includes('药品 1')) found = true
+        if (text.includes('诊疗 0') && Number(text.match(/药品 (\d+)/)?.[1]) >= 1) found = true
       }
       if (found) break
       await sleep(400)

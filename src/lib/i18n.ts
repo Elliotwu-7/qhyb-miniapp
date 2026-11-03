@@ -3,6 +3,9 @@ import { CAT_BO, CAT_EN, PAY_BO, PAY_EN } from './i18n-cats'
 import { CONTENT_MESSAGES } from './i18n-content'
 import { SEARCH_MESSAGES } from './i18n-search'
 import { SOURCE_MESSAGES } from './i18n-sources'
+import { LABEL_MESSAGES } from './i18n-labels'
+import { KG_MESSAGES } from './i18n-kg'
+import { CONSENT_MESSAGES } from './i18n-consent'
 import { ensureTibetanFont } from './font'
 
 export type AppLocale = 'zh' | 'bo' | 'en'
@@ -10,6 +13,8 @@ export type AppLocale = 'zh' | 'bo' | 'en'
 export const LOCALE_KEY = 'qhyb.locale'
 
 const ZH: Record<string, string> = {
+  'login.avatar': '选择头像',
+  'me.unlimited': '不限次',
   'privacy.decline': '暂不同意',
   'app.name': '青保查',
   'app.catalog': '青海医保目录',
@@ -364,7 +369,8 @@ const ZH: Record<string, string> = {
   'login.needNickname': '请填写微信昵称',
   'login.success': '登录成功',
   'login.fail': '注册失败',
-  'login.privacyPrefix': '头像和昵称仅用于本小程序展示，提交前会经微信内容安全校验。提交即表示已阅读',
+  'login.avatarReadFail': '头像读取失败，请重新选择',
+  'login.privacyPrefix': '头像和昵称仅用于本小程序展示，提交前会经微信内容安全校验。请自主阅读',
   'login.privacyGuide': '《小程序用户隐私保护指引》',
   'about.function': '功能说明',
   'about.function1': '本小程序整理已公开的价格目录，便于检索项目名称、编码、价格和停用状态。',
@@ -583,6 +589,8 @@ const ZH: Record<string, string> = {
 }
 
 const EN: Record<string, string> = {
+  'login.avatar': 'Choose avatar',
+  'me.unlimited': 'Unlimited',
   'privacy.decline': 'Not now',
   'app.name': 'Qinghai Benefits', 'app.catalog': 'Qinghai Medical Insurance Directory',
   'nav.home': 'Qinghai Benefits', 'nav.me': 'Me', 'nav.login': 'Sign in', 'nav.about': 'About & notices', 'nav.detail': 'Item details', 'nav.label': 'Drug leaflet', 'nav.graph': 'Related network',
@@ -603,7 +611,7 @@ const EN: Record<string, string> = {
   'guide.openSpecSub': 'Original directory text, service scope and {count} specifications',
   'me.guest': 'Not signed in', 'me.guestSub': 'You can search first. Sign in to save check-ins and query credits.', 'me.freeLogin': 'Sign in free', 'me.remaining': 'Queries left', 'me.streak': 'Check-in streak', 'me.days': 'Total days', 'me.todayQuota': 'Today {used}/{limit}', 'me.adExtra': 'Ad bonus {count}', 'me.checked': 'Checked in today', 'me.checkNow': 'Check in now', 'me.watchAd': 'Watch ad +{count}', 'me.priceLevel': 'Price level', 'me.priceLevelNote': 'Search and details show only the selected level. It applies locally now and syncs after sign-in.', 'me.currentLevel': 'Current: {level}', 'me.about': 'About & notices', 'me.logout': 'Sign out', 'me.cancel': 'Delete account', 'me.checkSuccess': 'Checked in, {count} queries added', 'me.checkFail': 'Check-in failed', 'me.loggedOut': 'Signed out', 'me.cancelTitle': 'Delete account', 'me.cancelBody': 'This permanently deletes sign-in data, check-ins and your avatar.', 'me.cancelConfirm': 'Delete', 'me.cancelled': 'Account deleted', 'me.cancelFail': 'Could not delete account', 'me.adMissing': 'Ad placement is not configured', 'me.adMustFinish': 'Finish the ad to receive more queries', 'me.adLoadFail': 'Could not load the ad', 'me.adPlayFail': 'Could not play the ad', 'me.adAdded': '{count} queries added', 'me.adFail': 'Ad reward failed',
   'member.basic': 'Member', 'member.silver': 'Silver member', 'member.gold': 'Gold member', 'member.max': 'Highest tier reached', 'member.next': 'Check in {count} more days to reach {level}', 'member.upgrade': 'Ready to reach {level}',
-  'login.title': 'Sign in free', 'login.sub': 'Enter a WeChat nickname; the avatar is optional. Sign in to check in and accumulate query credits.', 'login.nickname': 'WeChat nickname', 'login.button': 'Sign in', 'login.needNickname': 'Enter your WeChat nickname', 'login.success': 'Signed in', 'login.fail': 'Registration failed', 'login.privacyPrefix': 'Your avatar and nickname are used only inside this Mini Program and pass WeChat content checks before storage. By submitting, you confirm that you have read ', 'login.privacyGuide': 'Mini Program Privacy Protection Guidelines',
+  'login.title': 'Sign in free', 'login.sub': 'Enter a WeChat nickname; the avatar is optional. Sign in to check in and accumulate query credits.', 'login.nickname': 'WeChat nickname', 'login.button': 'Sign in', 'login.needNickname': 'Enter your WeChat nickname', 'login.success': 'Signed in', 'login.fail': 'Registration failed', 'login.avatarReadFail': 'Could not read the avatar. Please choose it again.', 'login.privacyPrefix': 'Your avatar and nickname are used only inside this Mini Program and pass WeChat content checks before storage. Please read ', 'login.privacyGuide': 'Mini Program Privacy Protection Guidelines',
   'about.function': 'What this app does', 'about.function1': 'This Mini Program organizes published price directories so you can search item names, codes, prices and discontinuation status.', 'about.function2': 'Source: public records. This is not a service counter: no payments, diagnoses or applications are handled here. Results are for reference; the latest published document and the relevant institution govern.', 'about.privacy': 'Personal information', 'about.privacy1': 'When the Mini Program opens, it exchanges a WeChat login code for an openid used to save the price level, check-ins and query credits.', 'about.privacy2': 'You may enter a WeChat nickname on the sign-in page; an avatar is optional. WeChat content-safety APIs check both before they are stored and shown on Me.', 'about.privacy3': 'Search terms are recorded on this service to measure common searches; repeated searches by the same account on the same day count once. Copying an item code writes to the clipboard. Phone numbers, location and contacts are not collected.', 'about.privacy4': 'Deleting the account removes the nickname, avatar, check-ins, query credits and search records held by this Mini Program.', 'about.openPrivacy': 'Open Mini Program Privacy Protection Guidelines', 'about.contact': 'Contact and complaints', 'about.contactBody': 'For feedback or infringement complaints, contact lynkcolove on WeChat. Directory and account issues will be handled after verification.',
   'privacy.openFail': 'Open Mini Program settings to view the privacy guidelines', 'privacy.title': 'Privacy notice', 'privacy.body': 'When you sign in, this Mini Program reads the WeChat avatar you select and the nickname you enter to identify and display your account on Me. It does not collect phone numbers, location or contacts. See the Mini Program Privacy Protection Guidelines for details.', 'privacy.agree': 'Agree', 'privacy.view': 'View guidelines',
   'price.market': 'Market-adjusted price', 'price.mileage': 'By distance', 'price.blood': 'Refer to blood-center price', 'price.primary': 'Primary-care institutions only', 'price.yuan': '¥{value}', 'price.none': 'No data', 'price.level3': 'Level 3', 'price.level2': 'Level 2', 'price.level1': 'Level 1', 'price.upcoming': 'Upcoming guidance price',
@@ -788,6 +796,8 @@ const EN: Record<string, string> = {
 }
 
 const BO: Record<string, string> = {
+  'login.avatar': 'མགོ་པར་འདེམས།',
+  'me.unlimited': 'ཚད་བཀག་མེད།',
   'privacy.decline': 'ད་ལྟ་མོས་མཐུན་མི་བྱེད།',
   'app.name': 'མཚོ་སྔོན་སྲུང་བཅོས་འཚོལ', 'app.catalog': 'མཚོ་སྔོན་སྨན་བཅོས་འགན་བཅོལ་དཀར་ཆག',
   'nav.home': 'མཚོ་སྔོན་འཚོལ', 'nav.me': 'ངའི', 'nav.login': 'ཐོ་འགོད', 'nav.about': 'སྐོར་དང་གསལ་བཤད', 'nav.detail': 'རྣམ་གྲངས་ཞིབ་ཕྲ', 'nav.label': 'སྨན་གྱི་བཀོལ་སྤྱོད་གསལ་བཤད', 'nav.graph': 'འབྲེལ་བའི་དྲ་བ',
@@ -909,7 +919,7 @@ const BO: Record<string, string> = {
   'guide.openSpecSub': 'དཀར་ཆག་མ་ཡིག་དང་རྣམ་གྲངས་ནང་དོན། འབྲེལ་ཡོད་ལག་རྩལ་ཚད་གཞི་ {count}',
   'me.guest': 'ཐོ་འགོད་བྱས་མེད', 'me.guestSub': 'སྔོན་ལ་དཀར་ཆག་འཚོལ་ཆོག ཐོ་འགོད་རྗེས་མཆན་འགོད་དང་ཐེངས་གྲངས་ཉར།', 'me.freeLogin': 'རིན་མེད་ཐོ་འགོད', 'me.remaining': 'ལྷག་མའི་ཐེངས་གྲངས', 'me.streak': 'བསྟུད་མར་མཆན་འགོད', 'me.days': 'ཉིན་གྲངས་བསྡོམས', 'me.todayQuota': 'དེ་རིང {used}/{limit}', 'me.adExtra': 'བརྡ་ཁྱབ་ཁ་སྣོན {count}', 'me.checked': 'དེ་རིང་མཆན་འགོད་ཟིན', 'me.checkNow': 'ད་ལྟ་མཆན་འགོད', 'me.watchAd': 'བརྡ་ཁྱབ་ལྟ +{count}', 'me.priceLevel': 'རིན་གོང་རིམ་པ', 'me.priceLevelNote': 'འཚོལ་བཤེར་དང་ཞིབ་ཕྲར་བདམས་པའི་རིམ་པའི་རིན་གོང་ཁོ་ན་སྟོན། ཐོ་འགོད་རྗེས་རྩིས་ཐོར་མཉམ་འགྲོས་བྱེད།', 'me.currentLevel': 'ད་ལྟ། {level}', 'me.about': 'སྐོར་དང་གསལ་བཤད', 'me.logout': 'ཐོ་འགོད་ནས་ཕྱིར་འཐེན', 'me.cancel': 'རྩིས་ཐོ་སུབ', 'me.checkSuccess': 'མཆན་འགོད་ལེགས་གྲུབ། ཐེངས་གྲངས {count} ཁ་སྣོན་ཟིན', 'me.checkFail': 'མཆན་འགོད་མ་ཐུབ', 'me.loggedOut': 'ཕྱིར་འཐེན་ཟིན', 'me.cancelTitle': 'རྩིས་ཐོ་སུབ', 'me.cancelBody': 'ཐོ་འགོད་གཞི་གྲངས་དང་མཆན་འགོད། མགོ་པར་སུབ་རྒྱུ་དང་སླར་གསོ་མི་ཐུབ།', 'me.cancelConfirm': 'སུབ', 'me.cancelled': 'རྩིས་ཐོ་སུབ་ཟིན', 'me.cancelFail': 'རྩིས་ཐོ་སུབ་མ་ཐུབ', 'me.adMissing': 'བརྡ་ཁྱབ་སྒྲིག་མེད', 'me.adMustFinish': 'བརྡ་ཁྱབ་ཆ་ཚང་བལྟས་ན་ཐེངས་གྲངས་ཁ་སྣོན་ཐུབ', 'me.adLoadFail': 'བརྡ་ཁྱབ་འཇུག་མ་ཐུབ', 'me.adPlayFail': 'བརྡ་ཁྱབ་གཏོང་མ་ཐུབ', 'me.adAdded': 'ཐེངས་གྲངས {count} ཁ་སྣོན་ཟིན', 'me.adFail': 'བརྡ་ཁྱབ་བྱ་དགའ་མ་ཐུབ',
   'member.basic': 'ཚོགས་མི་དཀྱུས་མ', 'member.silver': 'དངུལ་རིམ་ཚོགས་མི', 'member.gold': 'གསེར་རིམ་ཚོགས་མི', 'member.max': 'མཐོ་རིམ་ལ་སླེབས་ཟིན', 'member.next': 'ཉིན {count} མཆན་འགོད་ནས {level} ལ་སྤོར', 'member.upgrade': '{level} ལ་སྤོར་ཐུབ',
-  'login.title': 'རིན་མེད་ཐོ་འགོད', 'login.sub': 'འཕྲིན་ཕྲན་མིང་བྲིས་པས་ཆོག མགོ་པར་འདེམས་ཀྱང་ཆོག་ལ་མ་འདེམས་ཀྱང་ཆོག', 'login.nickname': 'འཕྲིན་ཕྲན་མིང', 'login.button': 'ཐོ་འགོད', 'login.needNickname': 'འཕྲིན་ཕྲན་མིང་འབྲི་རོགས།', 'login.success': 'ཐོ་འགོད་ལེགས་གྲུབ', 'login.fail': 'ཐོ་འགོད་མ་ཐུབ', 'login.privacyPrefix': 'མགོ་པར་དང་མིང་ནི་འཆར་སྟོན་ཁོ་ནར་སྤྱོད་པ་དང་འཕྲིན་ཕྲན་གྱི་ནང་དོན་བདེ་འཇགས་བཤེར་བརྒྱུད་རྗེས་ཉར། སྤྲོད་པ་ནི་གཤམ་གསལ་བཀླགས་པར་བརྩི། ', 'login.privacyGuide': '《བྱ་རིམ་ཆུང་བའི་སྒེར་གསང་སྲུང་སྐྱོབ་ལམ་སྟོན》',
+  'login.title': 'རིན་མེད་ཐོ་འགོད', 'login.sub': 'འཕྲིན་ཕྲན་མིང་བྲིས་པས་ཆོག མགོ་པར་འདེམས་ཀྱང་ཆོག་ལ་མ་འདེམས་ཀྱང་ཆོག', 'login.nickname': 'འཕྲིན་ཕྲན་མིང', 'login.button': 'ཐོ་འགོད', 'login.needNickname': 'འཕྲིན་ཕྲན་མིང་འབྲི་རོགས།', 'login.success': 'ཐོ་འགོད་ལེགས་གྲུབ', 'login.fail': 'ཐོ་འགོད་མ་ཐུབ', 'login.avatarReadFail': 'མགོ་པར་ཀློག་མ་ཐུབ། ཡང་བསྐྱར་འདེམས་རོགས།', 'login.privacyPrefix': 'མགོ་པར་དང་མིང་ནི་འཆར་སྟོན་ཁོ་ནར་སྤྱོད་པ་དང་འཕྲིན་ཕྲན་གྱི་ནང་དོན་བདེ་འཇགས་བཤེར་བརྒྱུད་རྗེས་ཉར། གཤམ་གྱི་ཡིག་ཆ་ཀློག་རོགས། ', 'login.privacyGuide': '《བྱ་རིམ་ཆུང་བའི་སྒེར་གསང་སྲུང་སྐྱོབ་ལམ་སྟོན》',
   'about.function': 'བྱེད་ནུས་གསལ་བཤད', 'about.function1': 'བྱ་རིམ་འདིས་སྤྱི་བསྒྲགས་ཟིན་པའི་རིན་གོང་དཀར་ཆག་བསྒྲིགས་ནས་རྣམ་གྲངས་མིང་དང་ཨང་རྟགས། རིན་གོང་དང་མཚམས་བཞག་གནས་ཚུལ་འཚོལ་ཐུབ།', 'about.function2': 'གཞི་གྲངས་ཁུངས། སྤྱི་བསྒྲགས་ལམ་ཁ། འདི་ནི་ལས་སྒོ་སྒྲུབ་ས་མིན་པས་སྤྲོད་དངུལ་དང་ནད་བརྟག ལས་དོན་ཞུ་བ་སྒྲུབ་མི་ཐུབ། འབྲས་བུ་ཟུར་ལྟར་སྤྱོད་ཅིང་གསར་ཤོས་ཡིག་ཆ་དང་ལས་ཁུངས་ཀྱི་ལག་བསྟར་ལ་གཞིགས་དགོས།', 'about.privacy': 'སྒེར་གྱི་གནས་ཚུལ', 'about.privacy1': 'བྱ་རིམ་ནང་འཛུལ་སྐབས་འཕྲིན་ཕྲན་ནས་ཐོ་འགོད་གནས་སྟངས (openid) ལེན་ནས་རིན་གོང་རིམ་པ་དང་མཆན་འགོད། འཚོལ་བཤེར་ཐེངས་གྲངས་ཉར།', 'about.privacy2': 'ཐོ་འགོད་ངོས་སུ་འཕྲིན་ཕྲན་མིང་འབྲི་ཐུབ་ཅིང་མགོ་པར་འདེམས་མི་དགོས། མིང་དང་མགོ་པར་བདེ་འཇགས་བཤེར་རྗེས་ཉར་ནས “ངའི” ངོས་སུ་སྟོན།', 'about.privacy3': 'འཚོལ་ཚིག་ཞབས་ཞུ་འདིར་ཟིན་ཐོར་བཀོད་ནས་རྒྱུན་མཐོང་འཚོལ་བཤེར་གྲངས་བཤེར་བྱེད། རྩིས་ཐོ་གཅིག་གི་ཉིན་གཅིག་གི་བསྐྱར་འཚོལ་གྲངས་བཤེར་མི་བྱེད། ཁ་པར་ཨང་དང་གནས་ཡུལ། འབྲེལ་གཏུག་པ་མི་བསྡུ།', 'about.privacy4': 'རྩིས་ཐོ་སུབ་ན་མིང་དང་མགོ་པར། མཆན་འགོད། འཚོལ་བཤེར་ཐེངས་གྲངས་དང་ཟིན་ཐོ་སུབ།', 'about.openPrivacy': '《བྱ་རིམ་ཆུང་བའི་སྒེར་གསང་སྲུང་སྐྱོབ་ལམ་སྟོན》ཁ་ཕྱེ', 'about.contact': 'འབྲེལ་གཏུག་དང་ཞུ་གཏུག', 'about.contactBody': 'བསམ་འཆར་དང་བདག་དབང་ཞུ་གཏུག་འཕྲིན་ཕྲན lynkcolove ལ་འབྲེལ་རོགས། ཞིབ་བཤེར་རྗེས་དཀར་ཆག་དང་རྩིས་ཐོའི་གནད་དོན་ཐག་གཅོད་བྱེད།',
   'privacy.openFail': 'འཕྲིན་ཕྲན་བྱ་རིམ་ཆུང་བའི་སྒྲིག་འགོད་ནང་སྒེར་གསང་ལམ་སྟོན་ལྟ་རོགས།', 'privacy.title': 'སྒེར་གསང་སྲུང་སྐྱོབ་དྲན་སྐུལ', 'privacy.body': 'ཐོ་འགོད་སྐབས་ཁྱེད་ཀྱིས་བདམས་པའི་འཕྲིན་ཕྲན་མགོ་པར་དང་བྲིས་པའི་མིང་ལེན་ནས “ངའི” ངོས་སུ་སྟོན་ཞིང་རྩིས་ཐོ་དབྱེ་འབྱེད་བྱེད། ཁ་པར་ཨང་དང་གནས་ཡུལ། འབྲེལ་གཏུག་པ་མི་བསྡུ།', 'privacy.agree': 'མོས་མཐུན', 'privacy.view': 'གྲོས་མཐུན་ལྟ',
   'price.market': 'ཁྲོམ་རའི་སྙོམས་སྒྲིག་རིན་གོང', 'price.mileage': 'ལམ་ཐག་ལྟར་རྩིས', 'price.blood': 'ཁྲག་མཛོད་རིན་གོང་ལ་གཞིགས', 'price.primary': 'གཞི་རིམ་ལས་ཁུངས་ཁོ་ན', 'price.yuan': '{value} སྒོར', 'price.none': 'གཞི་གྲངས་མེད', 'price.level3': 'རིམ་པ 3', 'price.level2': 'རིམ་པ 2', 'price.level1': 'རིམ་པ 1', 'price.upcoming': 'ལག་བསྟར་རྒྱུའི་མཛུབ་སྟོན་རིན་གོང',
@@ -1098,7 +1108,7 @@ export const locale = ref<AppLocale>(savedLocale())
 export const localeClass = computed(() => `lang-${locale.value}`)
 
 export function t(key: string, vars?: Record<string, string | number>): string {
-  let value = SOURCE_MESSAGES[locale.value]?.[key] || SEARCH_MESSAGES[locale.value]?.[key] || CONTENT_MESSAGES[locale.value]?.[key] || MESSAGES[locale.value][key] || ZH[key] || key
+  let value = CONSENT_MESSAGES[locale.value]?.[key] || CONSENT_MESSAGES.zh[key] || KG_MESSAGES[locale.value]?.[key] || KG_MESSAGES.zh[key] || LABEL_MESSAGES[locale.value]?.[key] || SOURCE_MESSAGES[locale.value]?.[key] || SEARCH_MESSAGES[locale.value]?.[key] || CONTENT_MESSAGES[locale.value]?.[key] || MESSAGES[locale.value][key] || ZH[key] || key
   if (vars) {
     Object.keys(vars).forEach((name) => {
       value = value.split(`{${name}}`).join(String(vars[name]))
@@ -1185,6 +1195,7 @@ export function edgeRelText(rel: string): string {
 }
 
 const ROUTE_TITLES: Record<string, string> = {
+  'pages/symptom/symptom': 'kg.title',
   'pages/index/index': 'nav.home', 'pages/me/me': 'nav.me', 'pages/register/register': 'nav.login', 'pages/about/about': 'nav.about', 'pages/detail/detail': 'nav.detail', 'pages/label/label': 'nav.label', 'pages/guide/guide': 'guide.source', 'pages/graph/graph': 'nav.graph', 'pages/ref/ref': 'ref.nav', 'pages/relations/relations': 'nav.relations',
 }
 

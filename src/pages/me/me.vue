@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import SiteFoot from '../../components/SiteFoot.vue'
 import { avatarSrc } from '../../lib/api'
-import { copyFeedbackWeChat } from '../../lib/contact'
 import { failMessage } from '../../lib/fail'
 import { ensureTibetanFont } from '../../lib/font'
 import { locale, localeClass, setLocale, t, type AppLocale } from '../../lib/i18n'
@@ -16,6 +16,7 @@ import {
   logoutAccount,
   profile,
   quota,
+  refreshProfile,
   registered,
   sessionBusy,
   sessionError,
@@ -28,11 +29,9 @@ import type { HospitalLevel } from '../../lib/types'
 
 const levels: HospitalLevel[] = ['L3', 'L2', 'L1']
 
-function openWeChat() {
-  copyFeedbackWeChat(t('contact.copied'), t('common.feedback'))
-}
 const adBusy = ref(false)
 const checkinBusy = ref(false)
+const accountBusy = ref(false)
 // 广告实例只建一次：每次点击都新建会在微信里堆出多个监听。
 // 广告位 id 随用户资料异步到达，所以第一次点「看广告」时才建。
 let rewardedAd: UniNamespace.RewardedVideoAdContext | null = null
@@ -63,11 +62,12 @@ const cardClass = computed(() => `is-${member.value.tier}`)
 const sinceText = computed(() => formatMemberSince(member.value.since))
 const progressPct = computed(() => Math.round(member.value.progress * 100))
 const hint = computed(() => nextHint(member.value))
-const remaining = computed(() => quota.value?.remaining ?? 0)
+const unlimited = computed(() => quota.value?.limitsEnabled === false)
+const remaining = computed(() => unlimited.value ? t('me.unlimited') : quota.value?.remaining ?? 0)
 // 只有服务端确实配了广告位才出「看广告」按钮；奖励次数也取服务端配置，不写死默认值
 const adUnit = computed(() => profile.value?.ads?.rewarded?.unitId || '')
 const adBonus = computed(() => Number(quota.value?.adBonus) || 0)
-const showAdButton = computed(() => Boolean(adUnit.value) && adBonus.value > 0)
+const showAdButton = computed(() => !unlimited.value && Boolean(adUnit.value) && adBonus.value > 0)
 const avatarUrl = computed(() => avatarSrc(profile.value?.avatar) || '/static/avatar-default.png')
 const displayName = computed(() => profile.value?.nickname || member.value.label)
 
@@ -103,11 +103,20 @@ async function onLevel(next: HospitalLevel) {
 }
 
 async function onLogout() {
-  await logoutAccount()
-  uni.showToast({ title: t('me.loggedOut'), icon: 'none' })
+  if (accountBusy.value || sessionBusy.value) return
+  accountBusy.value = true
+  try {
+    await logoutAccount()
+    uni.showToast({ title: t('me.loggedOut'), icon: 'none' })
+  } finally {
+    accountBusy.value = false
+  }
 }
 
 async function onCancel() {
+  if (accountBusy.value || sessionBusy.value) return
+  accountBusy.value = true
+  try {
   const { confirm } = await uni.showModal({
     title: t('me.cancelTitle'),
     content: t('me.cancelBody'),
@@ -120,6 +129,9 @@ async function onCancel() {
     uni.showToast({ title: t('me.cancelled'), icon: 'none' })
   } catch (err) {
     uni.showToast({ title: failMessage(err, t('me.cancelFail')), icon: 'none' })
+  }
+  } finally {
+    accountBusy.value = false
   }
 }
 
@@ -161,7 +173,7 @@ function showRewarded(): Promise<void> {
 }
 
 async function onWatchAd() {
-  if (adBusy.value) return
+  if (adBusy.value || sessionBusy.value) return
   if (!adUnit.value) return
   adBusy.value = true
   // next 声明在 try 外面：块里的 const 降级成 ES5 会提升成 var，见 README
@@ -186,6 +198,13 @@ onLoad(() => {
 
 onShow(() => {
   applyChrome()
+  // Refresh when returning to this tab: check-ins roll over at midnight and
+  // administrators can change quota settings while the app remains open.
+  if (registered.value && !sessionBusy.value) {
+    void refreshProfile().catch((err) => {
+      sessionError.value = failMessage(err, t('error.request', { target: 'profile' }))
+    })
+  }
 })
 
 // 「我的」是 tabBar 页，没有可分享的具体内容，转发出去的就是小程序本身。
@@ -200,7 +219,7 @@ onShareTimeline(() => ({
 </script>
 
 <template>
-  <view class="yb-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
+  <view class="yb-page me-page wide-data-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <LocalApiBadge />
     <view v-if="!registered" class="member-card yb-in is-guest">
       <view class="member-head">
@@ -212,6 +231,7 @@ onShareTimeline(() => ({
       </view>
       <view
         class="yb-btn"
+        role="button"
         hover-class="is-press"
         :hover-stay-time="80"
         @click="goLogin"
@@ -243,30 +263,33 @@ onShareTimeline(() => ({
       <view class="member-bar">
         <view class="fill" :style="{ width: progressPct + '%' }" />
       </view>
-      <view class="member-hint">{{ hint }}<text v-if="quota"> · {{ t('me.todayQuota', { used: quota.dailyUsed, limit: quota.dailyLimit }) }}<text v-if="showAdButton"> · {{ t('me.adExtra', { count: quota.extra }) }}</text></text></view>
+      <view class="member-hint">{{ hint }}<text v-if="quota && !unlimited"> · {{ t('me.todayQuota', { used: quota.dailyUsed, limit: quota.dailyLimit }) }}<text v-if="showAdButton"> · {{ t('me.adExtra', { count: quota.extra }) }}</text></text></view>
     </view>
 
     <view v-if="sessionError" class="warn">{{ sessionError }}</view>
 
-    <view v-if="registered" class="surface yb-in yb-in-2">
+    <view v-if="registered" class="surface yb-in yb-in-2 me-actions">
       <view
         class="yb-btn"
+        role="button"
+        :aria-disabled="sessionBusy || checkinBusy || Boolean(profile?.checkedInToday)"
+        :aria-busy="checkinBusy"
         :class="{ 'is-off': sessionBusy || checkinBusy || Boolean(profile?.checkedInToday) }"
         hover-class="is-press"
         :hover-stay-time="80"
         @click="onCheckin"
-      >{{ profile?.checkedInToday ? t('me.checked') : t('me.checkNow') }}</view>
+      >{{ checkinBusy ? t('common.loading') : profile?.checkedInToday ? t('me.checked') : t('me.checkNow') }}</view>
       <view
         v-if="showAdButton"
         class="yb-btn is-ghost"
-        :class="{ 'is-off': adBusy }"
+        :class="{ 'is-off': adBusy || sessionBusy }"
         hover-class="is-press"
         :hover-stay-time="80"
         @click="onWatchAd"
       >{{ t('me.watchAd', { count: adBonus }) }}</view>
     </view>
 
-    <view class="surface yb-in yb-in-3">
+    <view class="surface yb-in yb-in-3 me-settings">
       <view class="section-label">{{ t('me.priceLevel') }}</view>
       <view class="muted">{{ t('me.priceLevelNote') }}</view>
       <view class="level-switch">
@@ -274,6 +297,8 @@ onShareTimeline(() => ({
           v-for="lv in levels"
           :key="lv"
           class="opt"
+          role="button"
+          :aria-pressed="hospitalLevel === lv"
           :class="{ 'is-on': hospitalLevel === lv }"
           hover-class="is-press"
           :hover-stay-time="80"
@@ -283,7 +308,7 @@ onShareTimeline(() => ({
       <view class="row">{{ t('me.currentLevel', { level: levelLabel(hospitalLevel) }) }}</view>
     </view>
 
-    <view class="surface language-card yb-in yb-in-3">
+    <view class="surface language-card yb-in yb-in-3 me-settings">
       <view class="section-label">{{ t('language.title') }}</view>
       <view class="muted">{{ t('language.note') }}</view>
       <view class="language-switch">
@@ -291,6 +316,8 @@ onShareTimeline(() => ({
           v-for="lang in languages"
           :key="lang.value"
           class="language-opt"
+          role="button"
+          :aria-pressed="locale === lang.value"
           :class="{ 'is-on': locale === lang.value, 'is-tibetan': lang.value === 'bo' }"
           hover-class="is-press"
           :hover-stay-time="80"
@@ -305,11 +332,7 @@ onShareTimeline(() => ({
       <view v-if="registered" class="link danger" hover-class="is-press" :hover-stay-time="80" @click="onCancel">{{ t('me.cancel') }}</view>
     </view>
 
-    <view class="site-foot">
-      <view>{{ t('common.disclaimerShort') }}</view>
-      <view>{{ t('common.powered') }}</view>
-      <view class="site-link" @click="openWeChat">{{ t('common.feedback') }}</view>
-    </view>
+    <SiteFoot />
   </view>
 </template>
 
@@ -359,7 +382,7 @@ onShareTimeline(() => ({
   align-items: center;
   justify-content: center;
   min-width: 0;
-  min-height: 76rpx;
+  min-height: 44px;
   padding: 12rpx 10rpx;
   border: 1rpx solid var(--yb-border);
   border-radius: 16rpx;
@@ -379,6 +402,9 @@ onShareTimeline(() => ({
 .lang-bo .language-opt { min-height: 76rpx; line-height: 1.6; }
 .language-opt.is-tibetan { font-family: 'QhybTibetan', 'Noto Serif Tibetan', 'Microsoft Himalaya', sans-serif; line-height: 1.6; }
 .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--yb-text-2);
   font-size: 24rpx;
 }

@@ -29,6 +29,9 @@ await esbuild.build({
   format: 'esm',
   platform: 'node',
   outfile: outFile,
+  // The app's Vite build injects import.meta.env; Node does not. Pin the
+  // production origin for this pure layout test so it exercises real code.
+  define: { 'import.meta.env.VITE_QYB_ORIGIN': JSON.stringify('https://qhyb.lynkco.site') },
   logLevel: 'silent',
 })
 const { starLabel, starLabelWidth, LABEL_FONT } = await import(`file:///${outFile.replace(/\\/g, '/')}`)

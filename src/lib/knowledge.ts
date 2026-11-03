@@ -77,7 +77,8 @@ export function graphSubset(rows: KnowledgeRelation[], center: string, cap: numb
       bestCount = count
     }
   })
-  const second = rows.filter((row) => row.fromId === best || row.toId === best)
+  const firstSet = new Set(first)
+  const second = rows.filter((row) => !firstSet.has(row) && (row.fromId === best || row.toId === best))
   return { shown: drawn.concat(second.slice(0, cap)), total: first.length }
 }
 

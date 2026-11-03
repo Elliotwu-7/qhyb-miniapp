@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 const scriptDir = dirname(fileURLToPath(import.meta.url))
 
 const ROOT = 'G:\\qhyb-miniapp'
-const DIST = join(ROOT, 'dist', 'build', 'mp-weixin')
+const DIST = process.env.QHYB_MINIAPP_DIST || join(ROOT, 'dist', 'build', 'mp-weixin')
 const require = createRequire(join(ROOT, 'node_modules', 'x.js'))
 
 const parser = require(join(ROOT, 'node_modules', '.pnpm', '@babel+core@7.25.2', 'node_modules', '@babel', 'parser'))

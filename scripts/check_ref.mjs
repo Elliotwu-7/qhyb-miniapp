@@ -164,12 +164,12 @@ async function main() {  const probe = await fetch(`${REF_API}/ref-datasets`).th
 
   // 1. 首页入口
   await gotoHash(cdp, '/pages/index/index')
-  const onHome = await waitFor(cdp, `document.querySelectorAll('.chip').length > 0`)
-  const entry = await cdp.eval(`[...document.querySelectorAll('.chip')].some((n) => (n.innerText || '').trim() === '参考资料汇编')`)
+  const onHome = await waitFor(cdp, `document.querySelectorAll('.entry').length > 0`)
+  const entry = await cdp.eval(`[...document.querySelectorAll('.entry')].some((n) => (n.innerText || '').trim().startsWith('参考资料汇编'))`)
   check('首页有参考资料入口', onHome && entry)
 
   await cdp.eval(`(() => {
-    const hit = [...document.querySelectorAll('.chip')].find((n) => (n.innerText || '').trim() === '参考资料汇编')
+    const hit = [...document.querySelectorAll('.entry')].find((n) => (n.innerText || '').trim().startsWith('参考资料汇编'))
     hit.click()
   })()`)
   const opened = await waitFor(cdp, `document.querySelector('.ref-page') && document.querySelectorAll('.ref-scope-tab').length === 3`)

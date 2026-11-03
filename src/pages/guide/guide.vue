@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import SiteFoot from '../../components/SiteFoot.vue'
+import HomePill from '../../components/HomePill.vue'
 import GuideBlock from '../../components/GuideBlock.vue'
 import { useContentTranslation } from '../../lib/content'
 import { fetchItemDetail } from '../../lib/data'
@@ -26,7 +28,7 @@ const loading = ref(true)
 const failed = ref(false)
 /** 重试要回到同一条，onLoad 时记下。 */
 const routeId = ref('')
-const { ct } = useContentTranslation(true)
+const { ct, ctSoft } = useContentTranslation(true)
 
 const guide = computed(() => (item.value ? resolveGuide(item.value, detail.value, parent.value, parentDetail.value) : null))
 
@@ -55,6 +57,7 @@ async function load(id: string) {
     details = await Promise.all(ids.map((value) => fetchItemDetail(value)))
     detail.value = details[0]
     parentDetail.value = parent.value ? details[1] : null
+    loading.value = false
     // 一个收费项目可能由多条规范合并形成，所以这里是列表而不是一条。
     // 没问到只在规范这一块记一笔：出处正文已经在手上，不能整页一起显示失败。
     try {
@@ -66,7 +69,9 @@ async function load(id: string) {
         specs.value = []
         return
       }
-      throw err
+      specFailed.value = true
+      specs.value = []
+      return
     }
     if (linked.failed) {
       specFailed.value = true
@@ -98,18 +103,19 @@ onShow(() => applyChrome())
 </script>
 
 <template>
-  <view class="yb-page guide-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
+  <view class="yb-page guide-page wide-data-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
+    <HomePill />
     <LocalApiBadge />
-    <view class="guide-name">{{ item ? ct(item.name) : t('guide.source') }}</view>
+    <view class="guide-name">{{ item ? ctSoft(item.name) : t('guide.source') }}</view>
     <view v-if="loading" class="muted pad">{{ t('guide.loading') }}</view>
     <view v-else-if="failed || !item || !guide" class="muted pad">{{ t('detail.loadFail') }}<button class="yb-btn is-ghost" @click="load(routeId)">{{ t('audit.retry') }}</button></view>
     <template v-else>
-      <GuideBlock :item="item" :guide="guide" block />
-      <view v-if="specMismatch || specFailed" class="surface">
+      <GuideBlock class="guide-main" :item="item" :guide="guide" block />
+      <view v-if="specMismatch || specFailed" class="surface guide-side">
         <view class="section-label">{{ nhcSpecDocument().title }}</view>
         <view class="muted guide-spec-note">{{ specMismatch ? t('graph.versionMismatch') : t('graph.specLoadFail') }}</view>
       </view>
-      <view v-else-if="specs.length" class="surface">
+      <view v-else-if="specs.length" class="surface guide-side">
         <view class="section-label">{{ nhcSpecDocument().title }}</view>
         <view v-for="row in specs" :key="row.code" class="guide-spec" hover-class="is-press" :hover-stay-time="80" @click="openSpec(row.code)">
           <view class="guide-spec-main">
@@ -121,6 +127,7 @@ onShow(() => applyChrome())
         <view class="muted guide-spec-note">{{ t('spec.itemsNote') }}</view>
       </view>
     </template>
+    <SiteFoot />
   </view>
 </template>
 

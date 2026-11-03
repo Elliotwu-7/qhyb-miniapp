@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useContentTranslation } from '../lib/content'
-const { ct } = useContentTranslation()
+const { ctSoft } = useContentTranslation()
 import { edgeRelText, t } from '../lib/i18n'
 import { isDrug, type SearchItem } from '../lib/types'
 
@@ -49,8 +49,8 @@ const groups = computed(() => {
         <text>{{ group.label }}</text>
         <text class="hop-rel-n">{{ group.rows.length }}</text>
       </view>
-      <view v-for="row in group.rows" :key="row.id" class="merge-row">
-        <text class="jump" hover-class="is-press" :hover-stay-time="80" @click.stop="emit('jump', row.id)">{{ ct(row.name) }}</text>
+      <view v-for="row in group.rows" :key="row.id" class="merge-row hop-jump" role="button" :aria-label="ctSoft(row.name)" hover-class="is-press" :hover-stay-time="80" @click.stop="emit('jump', row.id)">
+        <text class="jump">{{ ctSoft(row.name) }}</text>
         <text v-if="!isDrug(row) && row.code" class="alert-code">（{{ row.code }}）</text>
       </view>
     </view>
@@ -95,4 +95,5 @@ const groups = computed(() => {
   font-size: 28rpx;
   line-height: 1.5;
 }
+.hop-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 4rpx; min-height: 44px; }
 </style>

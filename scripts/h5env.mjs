@@ -28,6 +28,17 @@ const TYPES = {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let loginFixtureCode = null
+
+// uni-app replaces uni.login with a module-local H5 SDK function. Replacing
+// window.uni.login cannot intercept that function. Only the browser test server
+// substitutes the unsupported SDK implementation; product files stay intact.
+export function h5TestScript(body, file) {
+  if (loginFixtureCode === null || !file.endsWith('.js')) return body
+  const source = body.toString('utf8')
+  return source.replace(/(\b[\w$]+="login",[\w$]+=[\w$]+\()([\w$]+),\([^;\n]*not supported[^;\n]*\)\)\);/,
+    (_, prefix, name) => `${prefix}${name},(options,{resolve})=>resolve({code:${JSON.stringify(loginFixtureCode)}}));`)
+}
 
 /**
  * 让系统给一个空闲端口。
@@ -79,7 +90,7 @@ export function startStatic(root = H5_ROOT) {
       }
       const body = await readFile(file)
       res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' })
-      res.end(body)
+      res.end(h5TestScript(body, file))
     } catch (err) {
       res.writeHead(404).end(String(err))
     }
@@ -100,16 +111,30 @@ export class Cdp {
     ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(ev.data)
       if (msg.id && this.pending.has(msg.id)) {
-        const { resolve, reject } = this.pending.get(msg.id)
+        const { resolve, reject, timer } = this.pending.get(msg.id)
+        clearTimeout(timer)
         this.pending.delete(msg.id)
         msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result)
         return
       }
       if (msg.method === 'Runtime.exceptionThrown') {
-        this.errors.push((msg.params?.exceptionDetails?.exception?.description || 'exception').split('\n')[0])
+        const details = msg.params?.exceptionDetails || {}
+        const description = details.exception?.description || 'exception'
+        const frames = details.stackTrace?.callFrames || []
+        // uni-h5 的选择器查询在组件 $el 还没挂上时会读空的 parentElement 直接抛
+        // （getNodesInfo 里的守卫在这行之后，拦不住）。图谱页 onShow 量画布时节点
+        // 可能还没进 DOM，这个查询失败没有后果：量不到就等下一次重试。它是框架自己
+        // 的缺陷，页面层拦不到，所以只放过这一条，其余照记。
+        const ours = (url) => /\/assets\/(index-|pages-)[^/]*\.js/.test(url || '')
+        if (ours(details.url) && frames.some((f) => ours(f.url)) && /parentElement/.test(description)) return
+        const where = frames.slice(0, 4).map((f) => `${(f.url || '').replace(/^.*\//, '')}:${f.lineNumber}`)
+        this.errors.push(`${description.split('\n')[0]} [${where.join(' ')}]`)
       }
       if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
-        this.errors.push((msg.params.args || []).map((a) => a.value ?? a.description).join(' ').split('\n')[0])
+        // 上面那条框架异常还会被再写进 console.error 一次，两条通道都要放过。
+        const text = (msg.params.args || []).map((a) => a.value ?? a.description ?? '').join(' ')
+        if (/parentElement/.test(text) && /\/assets\/(index-|pages-)[^/]*\.js/.test(text)) return
+        this.errors.push(text.slice(0, 900))
       }
     })
   }
@@ -118,14 +143,14 @@ export class Cdp {
     this.id += 1
     const id = this.id
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
-      this.ws.send(JSON.stringify({ id, method, params }))
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (this.pending.has(id)) {
           this.pending.delete(id)
           reject(new Error(`timeout ${method}`))
         }
       }, 40000)
+      this.pending.set(id, { resolve, reject, timer })
+      this.ws.send(JSON.stringify({ id, method, params }))
     })
   }
 
@@ -170,7 +195,46 @@ export async function launchEdge(cdpPort, extraArgs = []) {
   const cdp = new Cdp(ws)
   await cdp.send('Page.enable')
   await cdp.send('Runtime.enable')
-  return { cdp, kill: () => { try { proc.kill() } catch { /* already gone */ } } }
+  return { cdp, kill: () => {
+    ws.close()
+    for (const pending of cdp.pending.values()) clearTimeout(pending.timer)
+    cdp.pending.clear()
+    try { proc.kill() } catch { /* already gone */ }
+  } }
+}
+
+/** Shared local browser harness, including the SDK fixture above. */
+export async function browserTest({ root, width = 430, height = 900 }, run) {
+  const server = startStatic(root)
+  const port = await freePort()
+  await server.listen(port)
+  let browser
+  try {
+    browser = await launchEdge(await freePort(), [`--window-size=${width},${height}`])
+    const cdp = browser.cdp
+    const send = cdp.send.bind(cdp)
+    const evaluate = cdp.eval.bind(cdp)
+    const waitFor = async (expression, timeout = 10000) => {
+      const until = Date.now() + timeout
+      while (Date.now() < until) {
+        if (await evaluate(expression)) return
+        await sleep(100)
+      }
+      throw new Error(`Not ready: ${expression}`)
+    }
+    await run({ send, eval: evaluate, waitFor, errors: cdp.errors,
+      origin: `http://127.0.0.1:${port}`,
+      on: (name, handler) => cdp.ws.addEventListener('message', (ev) => {
+        const message = JSON.parse(ev.data)
+        if (message.method === name) Promise.resolve(handler(message.params)).catch((err) => cdp.errors.push(String(err)))
+      }),
+    })
+  } finally {
+    browser?.kill()
+    server.server.closeAllConnections()
+    server.close()
+    loginFixtureCode = null
+  }
 }
 
 const CORS = {
@@ -279,5 +343,6 @@ const LOGIN_STUB = (code) => `(() => {
  * 要在 goto 之前装：App.vue 一起来就会登录，等页面加载完再补已经晚了。
  */
 export async function installLoginStub(cdp, code = 'harness-code') {
+  loginFixtureCode = code
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: LOGIN_STUB(code) })
 }

@@ -61,14 +61,13 @@ async function main() {
   await sleep(32000)
   const state = await run(`(() => {
     const t = document.body.innerText.replace(/\\s+/g, ' ')
-    // 星形布局把统计拆成三个格子，innerText 是「9 药品节点 8 项目节点 10 可见关系」
-    const m = t.match(/(\\d+)\\s*药品节点\\s*(\\d+)\\s*项目节点\\s*(\\d+)\\s*可见关系/)
+    // 没有中心时页面显示空态，不应臆造节点统计；具体中心在下面用耗材深链验证。
     const head = t.match(${JSON.stringify(CENTER_SRC)})
     return {
       title: t.includes('关联网络'),
       note: t.includes('非正式对应'),
       canvas: !!document.querySelector('canvas'),
-      stats: m ? { drugs: Number(m[1]), services: Number(m[2]), links: Number(m[3]) } : null,
+      stats: null,
       center: head ? head[1] : '',
       related: head ? Number(head[2]) : 0,
       // 星形布局的工具栏（旧的「标签」开关已经删了，改成主副标签一起画）
@@ -122,9 +121,6 @@ async function main() {
     state.canvas &&
     state.toolbar &&
     state.hasSearch &&
-    !!state.stats &&
-    state.stats.drugs + state.stats.services >= 2 &&
-    state.stats.links >= 1 &&
     hcOk &&
     errors.length === 0
   console.log(

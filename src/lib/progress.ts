@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 /**
  * 目录载入进度，0~1。
  *
- * 七个包按线上 gzip 之后的字节数加权，不是按「完成了几个包」：3KB 的 meta 和
+ * 八个包按线上 gzip 之后的字节数加权，不是按「完成了几个包」：3KB 的 meta 和
  * 1.29MB 的 search 各占一格的话，进度条会在最后一条上僵住，看着像卡死。
  * 数字取自各包的 Content-Length，数据改版后不必精确，比例对就行。
  */
@@ -13,6 +13,7 @@ const PACK_BYTES: Record<string, number> = {
   drugs: 170674,
   'hc-links': 160517,
   usage: 21892,
+  'item-usage': 8854,
   edges: 7114,
   meta: 3241,
 }

@@ -2,12 +2,14 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import ContentNotice from '../../components/ContentNotice.vue'
+import AiInterpretation from '../../components/AiInterpretation.vue'
 import LoadingBar from '../../components/LoadingBar.vue'
 import { useContentTranslation } from '../../lib/content'
 import { fitClass } from '../../lib/fit'
 import HopList from '../../components/HopList.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import SiteFoot from '../../components/SiteFoot.vue'
 import { auditGroupsOf, fetchHcDetail, fetchItemDetail, relatedOf } from '../../lib/data'
 import { enableShare, shareQuery } from '../../lib/share'
 import { findParentItem, mergeAtNote, resolveGuide } from '../../lib/guide'
@@ -33,20 +35,21 @@ import {
 import { isConsumable, isDrug, isLimitedDrug, type AuditGroup, type HcDetail, type HcLink, type HcVariant, type ItemDetail, type SearchItem } from '../../lib/types'
 
 const item = ref<SearchItem | null>(null)
-const { ct } = useContentTranslation(true)
+const { ct, ctSoft } = useContentTranslation(true)
+/** 此页所有资料使用同一个目录快照。 */
+const pinned = ref('')
 
 // 相关症状：只对实验室诊断项目取。拿不到就不显示，不影响详情其余部分。
 const kgSymptoms = ref<KgItemSymptoms | null>(null)
-const KG_TIER_TAG: Record<string, string> = { category: '同类推断', curated: '人工整理' }
-const kgTierTag = computed(() => KG_TIER_TAG[kgSymptoms.value?.tier || ''] || '')
+const kgTierTag = computed(() => kgSymptoms.value?.tier === 'category' ? t('kg.category') : kgSymptoms.value?.tier === 'curated' ? t('kg.curated') : '')
 watch(
-  () => (item.value && item.value.cat1 === '实验室诊断' ? item.value.id : ''),
-  (id) => {
+  [() => (item.value && item.value.cat1 === '实验室诊断' ? item.value.id : ''), () => pinned.value],
+  ([id, version]) => {
     kgSymptoms.value = null
-    if (!id) return
-    mpKgItemSymptoms(id)
+    if (!id || !version) return
+    mpKgItemSymptoms(id, version)
       .then((res) => {
-        if (item.value && item.value.id === id && res.found && res.symptoms && res.symptoms.length) kgSymptoms.value = res
+        if (item.value && item.value.id === id && pinned.value === version && res.catalogVersion === version && res.found && res.symptoms && res.symptoms.length) kgSymptoms.value = res
       })
       .catch(() => {})
   },
@@ -55,6 +58,8 @@ watch(
 function openSymptom(word: string) {
   uni.navigateTo({ url: `/pages/symptom/symptom?q=${encodeURIComponent(word)}` })
 }
+/** 钉住的目录版本号。解读必须按它取，不能落到现行目录上。 */
+const lang = computed(() => (localeClass.value.indexOf('bo') >= 0 ? 'bo' : localeClass.value.indexOf('en') >= 0 ? 'en' : 'zh'))
 const detail = ref<ItemDetail | null>(null)
 const parent = ref<SearchItem | null>(null)
 const parentDetail = ref<ItemDetail | null>(null)
@@ -87,6 +92,10 @@ const specOlder = ref(false)
 const specVersionText = ref('')
 /** 药品在《中国药典》2025年版里的出处。药典库在服务端，按药品名单条问。 */
 const pharmaHits = ref<PharmacopoeiaHit[]>([])
+function openPharmacopoeia(id = 0) {
+  const query = id ? 'id=' + id : 'q=' + encodeURIComponent(item.value?.name || '')
+  uni.navigateTo({ url: '/pages/pharmacopoeia/pharmacopoeia?' + query })
+}
 /** 耗材明细（规格、价格、版本沿革）另走一个分片；服务项目和药品这边一直是空的。 */
 const hcDetail = ref<HcDetail | null>(null)
 /** 耗材分片里那几个长列表的展开状态，键是区块名。 */
@@ -96,7 +105,7 @@ const auditLinks = shallowRef<HcLink[]>([])
 const auditOpen = ref(false)
 
 /** 标题太长就降一档字号，和卡片同一个分档（见 lib/fit.ts），但缩得少一点。 */
-const nameFit = computed(() => (item.value ? fitClass(ct(item.value.name)) : ''))
+const nameFit = computed(() => (item.value ? fitClass(ctSoft(item.value.name)) : ''))
 const drug = computed(() => isDrug(item.value))
 const consumable = computed(() => isConsumable(item.value))
 const guide = computed(() => {
@@ -346,7 +355,7 @@ async function retrySpecs() {
 function openLabel() {
   const cur = item.value
   if (!cur) return
-  uni.navigateTo({ url: `/pages/label/label?drug=${encodeURIComponent(cur.id)}` })
+  uni.navigateTo({ url: `/pages/label/label?drug=${encodeURIComponent(cur.id)}&name=${encodeURIComponent(cur.name)}` })
 }
 
 onShow(() => {
@@ -380,7 +389,7 @@ async function loadDetail() {
   let parentItem: SearchItem | null = null
   // 钉住的版本号同样声明在 try 外面：留在里面会被压成和参数撞名的 const/let，
   // 降级 ES5 时提升成 var 会把上面的引用顶掉。取值逻辑没变。
-  let pinned = ''
+  let pinnedVersion = ''
   // 目录请求和已知编号也留在 try 外面，理由同上（见 321 行）。
   let catalogPromise: ReturnType<typeof catalogReady> | null = null
   let knownId = ''
@@ -392,31 +401,34 @@ async function loadDetail() {
     // 没缓存时，这一条和整包同时在路上，哪条先到就先画哪条。
     catalogPromise = catalogReady()
     knownId = drugId || id
+    // 版本号只是 release.json 里的几十个字节，和整份目录无关。解读块按它渲染，
+    // 所以一拿到就赋值，不等目录下完：目录是好几兆，等它的话详情页会空着这一块。
+    pinnedVersion = ''
+    try {
+      pinnedVersion = await pinnedCatalogVersion()
+    } catch {
+      pinnedVersion = ''
+    }
+    pinned.value = pinnedVersion
     // 目录已经在内存里（先在首页搜过）时不必多走这一趟；重试时条目已经在手上，同理。
     previewHit = item.value || undefined
     // knownId 为空说明路由上既没带 id 也没带 drug（分享链接被截断、或从历史里点了
     // 一条已经没了的记录）。以前这里照样发一趟 ?id=，服务端只能回 200 + 空，
     // 白等一个来回；线上日志里那两条 `GET /api/catalog-search?id= HTTP/1.1` 就是它。
     if (!previewHit && knownId && !catalogCached()) {
-      // 预览的名称和价格必须来自钉住的那一版。版本号取不到就停在这里：
-      // 不带空版本去问现行目录，也不把现行目录的名称和价格画出来。
-      // 下面的重试按钮会再走一遍 loadDetail。
-      pinned = ''
-      try {
-        pinned = await pinnedCatalogVersion()
-      } catch {
-        pinned = ''
-      }
-      if (!pinned) {
+      // 预览的名称和价格必须来自钉住的那一版。版本号上面已经取过了，这里只判断
+      // 取没取到：取不到就停在这里，不带空版本去问现行目录，也不把现行目录的
+      // 名称和价格画出来。下面的重试按钮会再走一遍 loadDetail。
+      if (!pinnedVersion) {
         error.value = t('detail.versionUnknown')
         return
       }
       try {
-        preview = await mpCatalogItem(knownId, pinned)
+        preview = await mpCatalogItem(knownId, pinnedVersion)
       } catch {
         preview = null
       }
-      if (!preview || preview.catalogVersion !== pinned) {
+      if (!preview || preview.catalogVersion !== pinnedVersion) {
         preview = null
         error.value = t('detail.previewMismatch')
         return
@@ -580,7 +592,7 @@ onShareTimeline(() => {
 </script>
 
 <template>
-  <view class="yb-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
+  <view class="yb-page detail-page wide-data-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <HomePill />
     <LocalApiBadge />
     <ContentNotice />
@@ -593,9 +605,11 @@ onShareTimeline(() => {
     </view>
     <view v-else-if="!item && error" class="muted pad">{{ error }}<button class="yb-btn is-ghost" @click="loadDetail">{{ t('audit.retry') }}</button></view>
     <view v-else-if="item && (drug || guide || consumable)" class="drawer-block yb-in">
-      <view v-if="detailError || catalogWarnings" class="home-notice">{{ detailError ? t('detail.loadFail') : t('audit.partialCatalog') }}<button class="yb-btn is-ghost" :disabled="loading" @click="loadDetail">{{ t('audit.retry') }}</button></view>
+      <!-- 条目预览先到而分片随后失败时，item 仍然存在；也要把错误放在详情页里，
+           否则原来的「仅 !item 显示 error」会让耗材正文悄悄变成空白。 -->
+      <view v-if="error || detailError || catalogWarnings" class="home-notice">{{ error || (detailError ? t('detail.loadFail') : t('audit.partialCatalog')) }}<button class="yb-btn is-ghost" :disabled="loading" @click="loadDetail">{{ t('audit.retry') }}</button></view>
       <view class="drawer-head">
-        <view class="name" :class="[nameFit, { 'is-stopped': !drug && stopped }]"><text>{{ ct(item.name) }}</text><text v-if="isLimitedDrug(item)" class="limit-badge">{{ t('common.limitedShort') }}</text></view>
+        <view class="name" :class="[nameFit, { 'is-stopped': !drug && stopped }]"><text>{{ ctSoft(item.name) }}</text><text v-if="isLimitedDrug(item)" class="limit-badge">{{ t('common.limitedShort') }}</text></view>
         <template v-if="drug">
           <view v-if="item.paid === false" class="banner banner-stop">
             <text class="t">{{ item.kind === 'excluded' ? t('result.fundExcluded') : t('result.commercial') }}</text>
@@ -657,6 +671,21 @@ onShareTimeline(() => {
 
       <!-- 说明书不在这里整片展开：分片 31~142 KB、正文中位数 528 字，而全目录只有
            58% 的药品配到了说明书。点进去单独一页看，这一页就干净了。 -->
+      <view class="detail-side-rail">
+        <view class="detail-side-kicker">{{ t('detail.catalog') }}</view>
+        <view class="detail-side-title">{{ drug ? drugKindText(item.kind) : consumable ? hcKindText(item.hcKind) : categoryLabel(item.cat1) }}</view>
+        <view class="detail-side-price" :class="{ 'is-dead': stopped }">
+          {{ consumable ? (item.hcPrice || t('hc.card.noPrice')) : pending ? t('detail.notExecuted') : drawerPrice(stopped ? priceByLevel(item, hospitalLevel) : livePrice, note) }}
+        </view>
+        <view v-if="item.code" class="detail-side-row"><text>{{ t('detail.itemCode') }}</text><text>{{ item.code }}</text></view>
+        <view v-if="item.unit" class="detail-side-row"><text>{{ t('detail.unit') }}</text><text>{{ ct(item.unit) }}</text></view>
+        <view v-if="item.executeAt" class="detail-side-row"><text>{{ t('detail.executeAt') }}</text><text>{{ ct(item.executeAt) }}</text></view>
+        <view class="detail-side-actions">
+          <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="openGraph">{{ t('detail.graph') }}</view>
+          <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="copyCode">{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</view>
+        </view>
+      </view>
+
       <view v-if="drug" class="label-entry" hover-class="is-press" :hover-stay-time="80" @click="openLabel">
         <view class="label-entry-main">
           <view class="label-entry-title">{{ t('label.title') }}</view>
@@ -666,23 +695,24 @@ onShareTimeline(() => {
       </view>
 
       <!-- 药典出处：同一品种可能在不同部都收了（如氯化钠既是化学药又是药用辅料），逐条列。 -->
-      <view v-if="drug && pharmaHits.length" class="usage-block">
+      <view v-if="drug" class="usage-block">
         <view class="usage-head">
           <text class="usage-title">{{ t('drug.pharmacopoeia') }}</text>
         </view>
-        <view v-for="(hit, i) in pharmaHits" :key="i" class="usage-body">{{ pharmacopoeiaText(hit) }}</view>
+        <view v-for="hit in pharmaHits" :key="hit.id" class="usage-body" hover-class="is-press" @click="openPharmacopoeia(hit.id)">{{ hit.name }} · {{ pharmacopoeiaText(hit) }}　阅读正文 ›</view>
+        <view class="usage-body" hover-class="is-press" @click="openPharmacopoeia()">在四部药典中检索此药品 ›</view>
       </view>
 
       <!-- 相关症状（知识图谱经疾病推断）。category/curated 标出来，exact/synonym 不加标签。 -->
       <view v-if="kgSymptoms" class="usage-block kg-block">
         <view class="usage-head">
-          <text class="usage-title">相关症状</text>
+          <text class="usage-title">{{ t('kg.related') }}</text>
           <text v-if="kgTierTag" class="kg-tag">{{ kgTierTag }}</text>
         </view>
         <view class="kg-chips">
-          <text v-for="word in kgSymptoms.symptoms" :key="word" class="kg-chip" hover-class="is-press" :hover-stay-time="80" @click="openSymptom(word)">{{ word }}</text>
+          <view v-for="word in kgSymptoms.symptoms" :key="word" class="kg-chip" role="button" hover-class="is-press" :hover-stay-time="80" @click="openSymptom(word)">{{ ct(word) }}</view>
         </view>
-        <view class="muted kg-note">仅供参考，不作诊断依据</view>
+        <view class="muted kg-note">{{ t('kg.disclaimerShort') }}</view>
       </view>
 
       <!-- 类别级「使用说明」：目录原文入口上方先给出来。这一段是整章通用说明（有的章
@@ -695,8 +725,7 @@ onShareTimeline(() => {
         <view class="usage-body" :class="{ 'is-clamp': usageLong && !usageOpen }">{{ ct(usageNote) }}</view>
       </view>
 
-      <!-- 计价说明是这条项目自己的，和使用说明（整章通用）分开。目录里这条是原文，
-           有的是整段话、有的只是一个数字，照原文显示，不加工。 -->
+      <!-- 展示经过原文列位核验的项目计价说明，和整章通用的使用说明分开。 -->
       <view v-if="!drug && !consumable && note" class="usage-block">
         <view class="usage-head">
           <text class="usage-title">{{ t('guide.priceNote') }}</text>
@@ -711,6 +740,8 @@ onShareTimeline(() => {
         </view>
         <text class="label-entry-arrow">›</text>
       </view>
+
+      <AiInterpretation v-if="pinned" :entity-id="item.id" :version="pinned" :lang="lang" />
 
       <!-- 规范比收费项目旧是常态，版本对不上也是常态：两种情况都只加一句说明，正文照常列在下面。
            合并项目按组成项目逐条列，没有规范的也占一行，标「暂无技术规范」。 -->
@@ -768,7 +799,7 @@ onShareTimeline(() => {
       <view v-if="!drug && !consumable && stopped && item.successors.length" class="alert alert-danger">
         <view class="t">{{ t('detail.useMerged') }}</view>
         <view v-for="s in item.successors" :key="s.id" class="merge-row">
-          <text class="jump" hover-class="is-press" :hover-stay-time="80" @click="openItem(s.id)">{{ ct(s.name) }}</text>
+          <text class="jump" role="button" hover-class="is-press" :hover-stay-time="80" @click="openItem(s.id)">{{ ct(s.name) }}</text>
           <text class="alert-code">（{{ s.code }}）</text>
         </view>
       </view>
@@ -776,7 +807,7 @@ onShareTimeline(() => {
       <view v-if="!drug && !consumable && upcoming && item.successors.length" class="alert alert-info">
         <view class="t">{{ t('detail.mergeFromDate', { date: laterDateText(item.stopAt) }) }}</view>
         <view v-for="s in item.successors" :key="s.id" class="merge-row">
-          <text class="jump" hover-class="is-press" :hover-stay-time="80" @click="openItem(s.id)">{{ ct(s.name) }}</text>
+          <text class="jump" role="button" hover-class="is-press" :hover-stay-time="80" @click="openItem(s.id)">{{ ct(s.name) }}</text>
           <text class="alert-code">（{{ s.code }}{{ successorNote(s.id, item.stopAt) }}）</text>
         </view>
       </view>
@@ -784,7 +815,7 @@ onShareTimeline(() => {
       <view v-if="!drug && !consumable && pending && nowUse.length" class="alert alert-ok">
         <view class="t">{{ t('detail.useOriginalNow') }}</view>
         <view v-for="name in nowUse" :key="name" class="merge-row">
-          <text v-if="findByName(name)" class="jump" hover-class="is-press" :hover-stay-time="80" @click="openByName(name)">{{ ct(name) }}</text>
+          <text v-if="findByName(name)" class="jump" role="button" hover-class="is-press" :hover-stay-time="80" @click="openByName(name)">{{ ct(name) }}</text>
           <text v-else>{{ ct(name) }}</text>
           <text v-if="findByName(name)" class="alert-code">{{ nowUseNote(name) }}</text>
         </view>
@@ -966,7 +997,7 @@ onShareTimeline(() => {
             <text class="audit-rule-hit">{{ t('audit.hit') }}</text>
           </view>
           <view v-for="(row, i) in auditRows(group)" :key="`${row.otherId}-${i}`" class="audit-row">
-            <text v-if="auditName(row.otherId)" class="jump" hover-class="is-press" :hover-stay-time="80" @click="openItem(row.otherId)">{{ ct(auditName(row.otherId)) }}</text>
+            <text v-if="auditName(row.otherId)" class="jump" role="button" hover-class="is-press" :hover-stay-time="80" @click="openItem(row.otherId)">{{ ct(auditName(row.otherId)) }}</text>
             <text v-else class="audit-other">{{ t('audit.other') }}</text>
             <text v-if="row.condition" class="audit-cond">{{ row.condition }}</text>
             <text v-if="row.note" class="audit-note">{{ row.note }}</text>
@@ -984,6 +1015,7 @@ onShareTimeline(() => {
     <!-- 前三个分支都没命中（条目不在加载也不在报错，或条目在但三类内容都没算出）时，
          这里必须显式报错：再往下没有分支，落空就是整页空白。 -->
     <view v-else class="muted pad">{{ t('detail.loadFail') }}<button class="yb-btn is-ghost" @click="loadDetail">{{ t('audit.retry') }}</button></view>
+    <SiteFoot />
   </view>
 </template>
 
@@ -997,6 +1029,15 @@ onShareTimeline(() => {
   margin-top: 8rpx;
   font-size: 28rpx;
   line-height: 1.5;
+}
+.jump {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
 }
 .merge-names {
   margin-top: 12rpx;
@@ -1241,7 +1282,24 @@ onShareTimeline(() => {
   font-size: 23rpx;
 }
 .kg-chips { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 12rpx; }
-.kg-chip { padding: 6rpx 18rpx; border-radius: 999rpx; background: var(--yb-soft, #eef3fa); font-size: 26rpx; }
-.kg-tag { margin-left: 12rpx; padding: 2rpx 12rpx; border-radius: 8rpx; font-size: 22rpx; color: #b26a00; background: #fff4e0; }
+.kg-chip { display:flex; align-items:center; min-height:88rpx; box-sizing:border-box; max-width:100%; padding:8rpx 20rpx; border-radius:20rpx; background:var(--yb-surface); color:var(--yb-text-2); font-size:26rpx; overflow-wrap:anywhere; }
+.kg-tag { margin-left:12rpx; padding:2rpx 12rpx; border-radius:8rpx; font-size:22rpx; color:var(--yb-text-2); background:var(--yb-level-track); }
 .kg-note { margin-top: 12rpx; font-size: 22rpx; }
+
+.detail-side-rail { display: none; }
+
+@media (min-width: 1024px) {
+  .detail-page > .drawer-block { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 32rpx; }
+  .detail-page > .drawer-block > .drawer-head { grid-column: 1; }
+  .detail-page > .drawer-block > .detail-side-rail { display: block; grid-column: 2; grid-row: 1; align-self: start; position: sticky; top: 20px; padding: 22px; border: 1px solid var(--yb-border); border-radius: 24px; background: var(--yb-surface); box-shadow: 0 8px 28px rgba(26, 45, 90, 0.07); }
+  .detail-page > .drawer-block > view:not(.drawer-head):not(.detail-side-rail) { grid-column: 1; }
+  .detail-side-kicker { color: var(--yb-text-3); font-size: 13px; }
+  .detail-side-title { margin-top: 6px; color: var(--yb-text); font-size: 20px; font-weight: 700; line-height: 1.35; }
+  .detail-side-price { margin: 18px 0; color: var(--yb-now-strong); font-size: 22px; font-weight: 700; }
+  .detail-side-price.is-dead { color: var(--yb-text-3); }
+  .detail-side-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--yb-border); color: var(--yb-text-2); font-size: 13px; }
+  .detail-side-row text:last-child { color: var(--yb-text); text-align: right; overflow-wrap: anywhere; }
+  .detail-side-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+  .detail-side-actions .yb-btn { width: 100%; }
+}
 </style>

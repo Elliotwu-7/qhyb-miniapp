@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { nextTick } from 'vue'
-import { onHide, onLoad, onShareAppMessage, onShareTimeline, onShow, onUnload } from '@dcloudio/uni-app'
+import { onHide, onLoad, onResize, onShareAppMessage, onShareTimeline, onShow, onUnload } from '@dcloudio/uni-app'
 import AiInterpretation from '../../components/AiInterpretation.vue'
 import EvidenceSheet from '../../components/EvidenceSheet.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import SiteFoot from '../../components/SiteFoot.vue'
 import RelationList from '../../components/RelationList.vue'
 import { mpCatalogItem, mpCatalogSearch, mpKnowledgeRelations, type KnowledgeRelation, type SearchItem } from '../../lib/api'
 import { catalogBase } from '../../lib/data'
+import { catalogCached, catalogReady } from '../../lib/store'
 import { drawerPrice, levelLabel } from '../../lib/price'
 import { localeClass, t } from '../../lib/i18n'
 import { applyFilters, FILTER_KEYS, graphCap, graphSubset, groupRelations, otherEnd } from '../../lib/knowledge'
-import { backOrHome } from '../../lib/nav'
+import { backOrHome, openHomeScope } from '../../lib/nav'
 import { loadRecent, pushRecent, type RecentEntry } from '../../lib/recent'
 import { routeValue } from '../../lib/route'
 import { enableShare, shareQuery } from '../../lib/share'
@@ -100,15 +102,30 @@ async function resolveNames(rows: KnowledgeRelation[]) {
   // 名称就不再是钉住的那一版。
   if (!pinned.value) return
   const ids: string[] = []
+  const seen = new Set<string>()
   rows.forEach((row) => {
     ;[row.fromId, row.toId].forEach((id) => {
-      if (id && !names.value[id] && ids.indexOf(id) < 0) ids.push(id)
+      if (id && !names.value[id] && !seen.has(id)) { seen.add(id); ids.push(id) }
     })
   })
+  if (!ids.length) return
   const next = { ...names.value }
   // 版本号没取到就不问。带空版本问出去，服务端会答现行目录，
   // 名称就不再是钉住的那一版。
   if (!pinned.value) return
+  const version = pinned.value
+  let catalog: Awaited<ReturnType<typeof catalogReady>> | null = null
+  if (catalogCached()) {
+    try { catalog = await catalogReady() } catch { /* individual reads remain available */ }
+  }
+  if (version !== pinned.value) return
+  // Home already holds the catalog in most visits. Resolve all known names from
+  // its ID map instead of issuing one network request per related node.
+  ids.forEach((id) => {
+    const item = catalog?.byId.get(id)
+    if (item) next[id] = item.name
+  })
+  names.value = { ...names.value, ...next }
   // 逐条问：目录搜索一次只认一个 id。失败的留下编号，不当成「没有这个条目」。
   // 计数和结果都声明在函数顶层：for 头和循环体里的 let/const 降级成 var 时
   // 会和压缩后的同名参数撞车。
@@ -118,16 +135,18 @@ async function resolveNames(rows: KnowledgeRelation[]) {
   while (nameIndex < ids.length) {
     nameId = ids[nameIndex]
     nameIndex += 1
+    if (next[nameId]) continue
     nameRes = null
     try {
-      nameRes = await mpCatalogItem(nameId, pinned.value)
+      nameRes = await mpCatalogItem(nameId, version)
     } catch {
       nameRes = null
     }
-    if (!nameRes || nameRes.catalogVersion !== pinned.value) continue
+    if (version !== pinned.value) return
+    if (!nameRes || nameRes.catalogVersion !== version) continue
     if (nameRes && nameRes.item) next[nameId] = nameRes.item.name
   }
-  names.value = next
+  names.value = { ...names.value, ...next }
 }
 
 async function loadRelations(id: string, seq: number) {
@@ -200,6 +219,9 @@ async function openEntity(id: string, record: boolean) {
   unavailable.value = false
   centerItem.value = null
   centerName.value = ''
+  loading.value = true
+  failed.value = false
+  relations.value = []
   selected.value = ''
   expanded.value = false
   tab.value = 'list'
@@ -208,6 +230,7 @@ async function openEntity(id: string, record: boolean) {
     if (seq !== centerSeq || entityId.value !== id) return false
     versionMissing.value = true
     failed.value = true
+    loading.value = false
     return false
   }
   let item: Awaited<ReturnType<typeof mpCatalogItem>> | null = null
@@ -219,16 +242,19 @@ async function openEntity(id: string, record: boolean) {
     if (seq !== centerSeq || entityId.value !== id) return false
     versionMissing.value = itemStatus === 404
     failed.value = true
+    loading.value = false
     return false
   }
   if (seq !== centerSeq || entityId.value !== id) return false
   if (item.catalogVersion !== pinned.value) {
     versionMissing.value = true
     failed.value = true
+    loading.value = false
     return false
   }
   if (!item.item) {
     unavailable.value = true
+    loading.value = false
     return false
   }
   centerItem.value = item.item
@@ -243,6 +269,8 @@ async function openEntity(id: string, record: boolean) {
 /** 离开页面时作废还在途的中心请求，并停掉画布动画。 */
 function leavePage() {
   centerSeq += 1
+  searchSeq += 1
+  searching.value = false
   stopMotion()
 }
 
@@ -302,10 +330,20 @@ function backToStart() {
 }
 
 let searchSeq = 0
+watch(searchText, () => {
+  searchSeq += 1
+  searching.value = false
+  searchHits.value = []
+  searchFailed.value = false
+  searchMismatch.value = false
+}, { flush: 'sync' })
 async function runSearch() {
+  if (searching.value) return
   const text = searchText.value.trim()
   searchSeq += 1
   const seq = searchSeq
+  searching.value = false
+  searchHits.value = []
   // 只认回显对得上钉住版本的那一页。版本号没取到时不带空版本去搜，
   // 也不把现行目录的名称和价格画进检索预览。
   if (!pinned.value) {
@@ -344,8 +382,8 @@ function choose(item: SearchItem) {
   void openEntity(item.id, true)
 }
 
-function browseKind(kind: string) {
-  uni.navigateTo({ url: `/pages/index/index?scope=${kind}` })
+function browseKind(kind: 'drug' | 'service') {
+  openHomeScope(kind)
 }
 
 // 入口带进来的条目编号。重试时要重新打开它；声明在函数外面，
@@ -394,7 +432,14 @@ onLoad((query) => {
   })
 })
 
-onShow(() => applyChrome())
+onShow(() => {
+  applyChrome()
+  if (entityId.value && loading.value) void openEntity(entityId.value, false)
+})
+// 横竖屏切换后画布的 CSS 尺寸变了，按旧尺寸画会拉伸。只有图页在前台时才重取节点。
+onResize(() => {
+  if (tab.value === 'graph') nextTick(() => initCanvas())
+})
 onHide(leavePage)
 onUnload(leavePage)
 onShareAppMessage(() => ({
@@ -614,7 +659,7 @@ watch([themeMode, subset, names, tab], () => {
 </script>
 
 <template>
-  <view :class="localeClass" class="rel-page">
+  <view :class="[localeClass, { 'theme-dark': themeMode === 'dark' }]" class="yb-page rel-page wide-data-page">
     <HomePill />
     <LocalApiBadge />
 
@@ -622,7 +667,7 @@ watch([themeMode, subset, names, tab], () => {
       <text class="rel-h">{{ t('rel.pickHead') }}</text>
       <text class="muted">{{ t('rel.pickNote') }}</text>
       <input class="rel-input" :placeholder="t('rel.searchPlaceholder')" :value="searchText" @input="searchText = ($event as { detail: { value: string } }).detail.value" @confirm="runSearch" />
-      <view class="rel-hit" hover-class="is-press" :hover-stay-time="80" @click="runSearch">{{ t('rel.searchPlaceholder') }}</view>
+      <view class="rel-hit" role="button" :aria-disabled="searching" hover-class="is-press" :hover-stay-time="80" @click="runSearch">{{ searching ? t('rel.searching') : t('tab.search') }}</view>
       <view v-if="searching" class="muted">{{ t('rel.searching') }}</view>
       <view v-else-if="searchMismatch" class="muted">{{ t('rel.searchVersionMismatch') }}</view>
       <view v-else-if="searchFailed" class="muted">{{ t('rel.searchFail') }}</view>
@@ -644,7 +689,7 @@ watch([themeMode, subset, names, tab], () => {
       <view class="rel-hit" hover-class="is-press" :hover-stay-time="80" @click="findAnother">{{ t('rel.findAnother') }}</view>
     </view>
 
-    <view v-else>
+    <view v-else class="rel-content">
       <view class="rel-center">
         <view class="rel-center-row">
           <view class="rel-hit" hover-class="is-press" :hover-stay-time="80" @click="backOrHome">‹</view>
@@ -706,27 +751,31 @@ watch([themeMode, subset, names, tab], () => {
     </view>
 
     <EvidenceSheet :evidence-id="evidenceId" :version="echoed || pinned" @close="evidenceId = ''" />
+    <SiteFoot />
   </view>
 </template>
 
 <style lang="scss" scoped>
-.rel-page { padding: 16px; }
+.rel-page { padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
 .rel-h { display: block; font-size: 18px; font-weight: 600; margin-bottom: 8px; }
-.muted { color: var(--yb-muted, #6b7280); font-size: 13px; margin-top: 4px; }
-.rel-note { color: var(--yb-muted, #6b7280); font-size: 12px; margin: 8px 0; }
+.muted { color: var(--yb-text-3); font-size: 13px; margin-top: 4px; }
+.rel-note { color: var(--yb-text-3); font-size: 12px; margin: 8px 0; }
 .rel-block { margin-top: 16px; }
-.rel-input { width: 100%; min-height: 44px; margin: 12px 0; padding: 0 12px; border-radius: 8px; background: var(--yb-chip, rgba(0, 0, 0, 0.04)); }
-.rel-hit { min-width: 44px; min-height: 44px; padding: 0 12px; margin: 4px 8px 4px 0; display: inline-flex; align-items: center; border-radius: 8px; background: var(--yb-chip, rgba(0, 0, 0, 0.04)); font-size: 13px; }
+.rel-input { box-sizing: border-box; width: 100%; min-height: 44px; margin: 12px 0; padding: 0 12px; border: 1px solid var(--yb-border); border-radius: 8px; background: var(--yb-surface); color: var(--yb-text); }
+.rel-hit { box-sizing: border-box; max-width: 100%; min-width: 44px; min-height: 44px; padding: 8px 12px; margin: 4px 8px 4px 0; display: inline-flex; align-items: center; border-radius: 8px; background: var(--yb-clear-bg); font-size: 13px; }
 .rel-hit.is-on { background: var(--yb-rel-mention, #2563eb); color: #fff; }
 .rel-choice { display: flex; }
 .rel-tabs, .rel-filters, .rel-center-row { display: flex; flex-wrap: wrap; align-items: center; }
 .rel-center { margin-bottom: 16px; }
-.rel-summary { margin-top: 16px; padding: 12px; border-radius: 12px; background: var(--yb-chip, rgba(0, 0, 0, 0.03)); }
+.rel-summary { margin-top: 16px; padding: 12px; border-radius: 12px; background: var(--yb-surface); }
 .rel-tone-spec_correspondence { border-left: 3px solid var(--yb-rel-spec); }
 .rel-tone-succession { border-left: 3px solid var(--yb-rel-succession); }
 .rel-tone-source_mention { border-left: 3px solid var(--yb-rel-mention); }
 .rel-tone-audit_constraint { border-left: 3px solid var(--yb-rel-audit); }
 .rel-tone-same_class { border-left: 3px solid var(--yb-rel-class); }
 .rel-canvas { width: 100%; height: 320px; border-radius: 12px; }
+@media (max-height: 500px) {
+  .rel-canvas { height: 46vh; max-height: 320px; }
+}
 @media (prefers-reduced-motion: reduce) { .rel-canvas { transition: none; } }
 </style>

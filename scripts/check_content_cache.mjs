@@ -14,6 +14,7 @@ const context = vm.createContext({
   uni: { request: (options) => requests.push(options) },
   require(name) {
     if (name === 'vue') return { ...vue, inject: () => null, provide: () => {} }
+    if (name === './origin') return { QYB_ORIGIN: 'https://qhyb.lynkco.site' }
     if (name === './i18n') return { locale, t: (key) => key }
     if (name === './search-terms') return { reviewedName: () => undefined, registerReferenceTerm: () => {} }
     throw new Error(name)

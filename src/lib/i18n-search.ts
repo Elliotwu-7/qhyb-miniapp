@@ -32,6 +32,11 @@ export const SEARCH_MESSAGES: Record<string, Record<string, string>> = {
     'search.drugFilter.outside': '非基本医保支付',
   },
   en: {
+    'search.tab.all': 'All',
+    'search.tab.service': 'Services',
+    'search.tab.drug': 'Drugs',
+    'search.tab.consumable': 'Supplies',
+    'search.tab.spec': 'Specs',
     'search.termsError': 'Translated names could not load. Results may be incomplete; Chinese names and codes still work.',
     'search.termsLoading': 'Loading English and Tibetan search terms…',
     'search.termsHint': 'Search indexed English or Tibetan names. Machine translations are for reference; the Chinese source remains available.',

@@ -30,7 +30,14 @@ await browserTest({ root: 'G:/qhyb-miniapp/dist/build/h5', width: 430, height: 9
       // 所以给 /api 顶一个已登录的会话（同 h5env 的 sessionHandler），
       // 跨域预检也要自己答，否则请求会一直挂着。
       if (request.method === 'OPTIONS') { await b.send('Fetch.fulfillRequest', { requestId, responseCode: 204, responseHeaders: cors }); return }
-      if (path.startsWith('/api/')) { await fulfill(JSON.stringify(SESSION), json); return }
+      if (path.startsWith('/api/')) {
+        // 详情页在目录没缓存时先按 id 问这一条，并核对回显的目录版本：
+        // 回显缺了或对不上，它就停在「预览是旧版本」上，连名称都不画。
+        // 这里按它钉住的版本回显，条目留空，让它落到本地目录包去取名称和价格。
+        if (path === '/api/catalog-search') { await fulfill(JSON.stringify({ ok: true, item: null, catalogVersion: VERSION }), json); return }
+        await fulfill(JSON.stringify(SESSION), json)
+        return
+      }
       if (broken.has(group)) { await b.send('Fetch.failRequest', { requestId, errorReason: 'ConnectionClosed' }); return }
       if (path === '/data/release.json') { await fulfill(JSON.stringify({ id: VERSION, base: `/catalog/${VERSION}` }), json); return }
       const body = await readFile(join(LOCAL, path.replace(/^\/catalog\/[^/]+/, '/data').slice('/data/'.length)))

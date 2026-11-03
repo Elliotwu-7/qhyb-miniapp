@@ -4,6 +4,7 @@ import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/un
 import { useContentTranslation } from '../../lib/content'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import SiteFoot from '../../components/SiteFoot.vue'
 import { localeClass, t } from '../../lib/i18n'
 import { CatalogVersionMismatch, loadSpec, nhcSpecDocument, specNodeId, type SpecDetail } from '../../lib/nhcSpec'
 import { drawerPrice } from '../../lib/price'
@@ -71,6 +72,7 @@ function copyPdf() {
   uni.setClipboardData({
     data: nhcSpecDocument().url,
     success: () => uni.showToast({ title: t('spec.pdfCopied'), icon: 'none' }),
+    fail: () => uni.showModal({ title: t('spec.pdfAction'), content: nhcSpecDocument().url, showCancel: false }),
   })
 }
 
@@ -134,7 +136,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
 </script>
 
 <template>
-  <view class="yb-page spec-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
+  <view class="yb-page spec-page wide-data-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <HomePill />
     <LocalApiBadge />
     <view v-if="loading" class="muted pad">{{ t('spec.loading') }}</view>
@@ -144,7 +146,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
       <view class="spec-action is-ghost" hover-class="is-press" :hover-stay-time="80" @click="load(code)">{{ t('audit.retry') }}</view>
     </view>
     <template v-else>
-      <view class="spec-head">
+      <view class="spec-head spec-main">
         <view class="spec-eyebrow">{{ t('spec.eyebrow') }}</view>
         <view class="spec-title">{{ spec.name }}</view>
         <view class="spec-sub">{{ t('spec.code') }} {{ spec.code }} · {{ t('spec.pageLabel', { page: spec.page }) }}</view>
@@ -152,7 +154,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
         <view v-if="spec.english" class="spec-english">{{ spec.english }}</view>
       </view>
 
-      <view class="spec-actions">
+      <view class="spec-actions spec-side-actions">
         <view class="spec-action" hover-class="is-press" :hover-stay-time="80" @click="openGraph">{{ t('spec.inGraph') }}</view>
         <view class="spec-action is-ghost" hover-class="is-press" :hover-stay-time="80" @click="textOpen = !textOpen">
           {{ textOpen ? t('graph.collapse') : t('spec.head') }}
@@ -211,6 +213,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
 
       <view class="spec-disclaimer">{{ t('spec.disclaimer') }}</view>
     </template>
+    <SiteFoot />
   </view>
 </template>
 
@@ -222,7 +225,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
 .spec-sub { margin-top: 10rpx; color: var(--yb-text-3); font-size: 23rpx; line-height: 1.5; }
 .spec-english { margin-top: 6rpx; color: var(--yb-text-3); font-size: 22rpx; line-height: 1.5; }
 .spec-actions { display: flex; gap: 12rpx; margin: 0 0 20rpx; }
-.spec-action { flex: 1; min-height: 76rpx; border-radius: 16rpx; background: var(--yb-btn); color: var(--yb-btn-fg); font-size: 25rpx; font-weight: 700; line-height: 76rpx; text-align: center; }
+.spec-action { display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 1; min-width: 0; min-height: 44px; padding: 14rpx; border-radius: 16rpx; background: var(--yb-btn); color: var(--yb-btn-fg); font-size: 25rpx; font-weight: 700; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
 .spec-action.is-ghost { border: 1rpx solid var(--yb-chip-on-border); background: var(--yb-primary-soft); color: var(--yb-primary); font-weight: 400; }
 .spec-copy { color: var(--yb-text); font-size: 28rpx; line-height: 1.75; white-space: pre-wrap; }
 .spec-divider { height: 1rpx; margin: 20rpx 0; background: var(--yb-border); }
@@ -235,7 +238,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
 .spec-item-meta { display: block; margin-top: 4rpx; color: var(--yb-text-3); font-size: 21rpx; }
 .spec-item-price { flex: none; color: var(--yb-primary); font-size: 27rpx; font-weight: 700; }
 .spec-item-arrow { flex: none; color: var(--yb-text-3); font-size: 34rpx; }
-.spec-more { padding: 16rpx 0 2rpx; color: var(--yb-primary); font-size: 23rpx; text-align: center; }
+.spec-more { display: flex; align-items: center; justify-content: center; min-height: 44px; color: var(--yb-primary); font-size: 24rpx; text-align: center; }
 .spec-pdf { margin-top: 16rpx; }
 .spec-note { margin-top: 14rpx; color: var(--yb-text-3); font-size: 22rpx; line-height: 1.6; }
 .spec-disclaimer { margin: 4rpx 8rpx 0; color: var(--yb-text-3); font-size: 21rpx; line-height: 1.6; }

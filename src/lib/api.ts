@@ -3,6 +3,19 @@ import { t } from './i18n'
 import type { MemberInfo } from './member'
 import { QYB_ORIGIN } from './origin'
 import type { SearchItem } from './types'
+import type { ProductRef, LabelProduct } from './labelSourceTypes'
+
+export type DrugLabelHit = Omit<ProductRef, 'match'> & { brand: string }
+export function mpDrugLabelSearch(q: string, offset = 0) {
+  return request<{ ok: boolean; results: DrugLabelHit[]; total: number; offset: number; limit: number }>(
+    `/drug-labels/search?q=${encodeURIComponent(q)}&offset=${offset}&limit=20`, 'GET')
+}
+export function mpDrugLabelNames(name: string) {
+  return request<{ ok: boolean; products: ProductRef[] }>(`/drug-labels/by-name?name=${encodeURIComponent(name)}`, 'GET')
+}
+export function mpDrugLabelProduct(id: string) {
+  return request<{ ok: boolean; product: LabelProduct }>(`/drug-labels/product?id=${encodeURIComponent(id)}`, 'GET')
+}
 
 export type { MemberInfo, MemberTier } from './member'
 
@@ -14,6 +27,7 @@ export type AdsConfig = {
 }
 
 export type QuotaInfo = {
+  limitsEnabled?: boolean
   dailyLimit: number
   dailyUsed: number
   dailyLeft: number
@@ -66,10 +80,13 @@ function request<T>(path: string, method: 'GET' | 'POST', body?: unknown, token?
     ...wxNet,
     success: (res) => {
       // 声明提到回调顶层：放在 if 块里降级成 ES5 时会提升成 var，见 README
-      const payload = (res.data || {}) as { error?: string; quota?: QuotaInfo }
+      const payload = (res.data || {}) as { ok?: boolean; error?: string; quota?: QuotaInfo }
       const err = new Error(payload.error || `${path} ${res.statusCode}`) as Error & { quota?: QuotaInfo; statusCode?: number }
       err.statusCode = res.statusCode
-      if (res.statusCode && res.statusCode >= 400) {
+      // Proxies occasionally turn an upstream failure into HTTP 200. Do not
+      // let an `{ok:false,error}` body enter the success path and overwrite
+      // the current account/profile with an error payload.
+      if ((res.statusCode && res.statusCode >= 400) || payload.ok === false || Boolean(payload.error)) {
         if (payload.quota) err.quota = payload.quota
         reject(err)
         return
@@ -200,6 +217,7 @@ export type KgTier = 'exact' | 'synonym' | 'category' | 'curated'
 
 export type KgItemSymptoms = {
   ok: boolean
+  catalogVersion?: string
   found: boolean
   disclaimer: string
   itemId?: string
@@ -216,14 +234,14 @@ export type KgItemSymptoms = {
 export type KgSymptomLab = { itemId: string; code: string; name: string; tier: KgTier; tierLabel: string; symptom: string }
 
 /** 检验项目的「相关症状」（知识图谱经疾病推断，仅供参考）。id 用目录 id 或项目编码。 */
-export function mpKgItemSymptoms(id: string) {
-  return request<KgItemSymptoms>(`/kg/item-symptoms?id=${encodeURIComponent(id)}`, 'GET')
+export function mpKgItemSymptoms(id: string, version = '') {
+  return request<KgItemSymptoms>(`/kg/item-symptoms?id=${encodeURIComponent(id)}&v=${encodeURIComponent(version)}`, 'GET')
 }
 
 /** 症状反查「可能相关检验」，结果按 tier 排序（项目级匹配在前，同类推断、人工整理在后）。 */
-export function mpKgSymptomLabs(q: string, limit = 30) {
-  return request<{ ok: boolean; query: string; symptoms: string[]; total: number; items: KgSymptomLab[]; disclaimer: string }>(
-    `/kg/symptom-labs?q=${encodeURIComponent(q)}&limit=${limit}`,
+export function mpKgSymptomLabs(q: string, limit = 30, version = '', offset = 0) {
+  return request<{ ok: boolean; query: string; symptoms: string[]; total: number; items: KgSymptomLab[]; disclaimer: string; catalogVersion?: string; hasMore?: boolean }>(
+    `/kg/symptom-labs?q=${encodeURIComponent(q)}&limit=${limit}&v=${encodeURIComponent(version)}&offset=${offset}`,
     'GET',
   )
 }
@@ -248,6 +266,7 @@ export function mpNhcSpecItems(code: string, version = '') {
 
 /** 药品在《中国药典》2025年版里的出处。药典库在服务端，这里按药品名批量问。 */
 export type PharmacopoeiaHit = {
+  id: number
   name: string
   volume: string
   part: string
@@ -258,6 +277,31 @@ export type PharmacopoeiaHit = {
 export function mpPharmacopoeia(names: string[]) {
   const list = encodeURIComponent(names.join(','))
   return request<{ ok: boolean; byName: Record<string, PharmacopoeiaHit[]> }>(`/pharmacopoeia?names=${list}`, 'GET')
+}
+
+export type PharmaEntry = PharmacopoeiaHit & {
+  volumeId: string; kind: string; parentId: number | null
+  preview: string; pinyin: string; english: string; latin: string
+}
+export type PharmaDocument = PharmaEntry & {
+  text: string; pages: number[]; lowConfidenceLines: number
+  parent?: { id: number; name: string }
+  children: { id: number; name: string; part: string }[]
+  references: { code: string; targetId: number | null; name: string | null; status: string }[]
+}
+export function mpPharmaSearch(q: string, volume = '', part = '', offset = 0, parent = 0) {
+  return request<{ ok: boolean; total: number; results: PharmaEntry[] }>(
+    `/pharmacopoeia/search?q=${encodeURIComponent(q)}&volume=${encodeURIComponent(volume)}&part=${encodeURIComponent(part)}&offset=${offset}&limit=30&parent=${parent}`, 'GET')
+}
+export function mpPharmaDocument(id: number) {
+  return request<{ ok: boolean; document: PharmaDocument }>(`/pharmacopoeia/document?id=${id}&format=reader`, 'GET')
+}
+export function mpPharmaStats() {
+  return request<{ ok: boolean; parts: { volume: string; part: string; count: number }[] }>(`/pharmacopoeia/stats`, 'GET')
+}
+export function mpPharmaPage(volume: string, pdfPage: number) {
+  return request<{ ok: boolean; page: { text: string; pdf_page: number; book_page: number | null; status: string } }>(
+    `/pharmacopoeia/page?volume=${encodeURIComponent(volume)}&pdfPage=${pdfPage}&format=reader`, 'GET')
 }
 
 /**

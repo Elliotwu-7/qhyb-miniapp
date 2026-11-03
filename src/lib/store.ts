@@ -1,5 +1,5 @@
 import { hopEdgesOf, loadCatalog, loadMeta } from './data'
-import { buildNameIndex } from './search'
+import { buildNameIndex, refreshSearchStatuses } from './search'
 import type { CatalogEdge, CatalogMeta, HcLink, SearchItem } from './types'
 
 type Catalog = {
@@ -26,6 +26,15 @@ let catalogCache: Catalog | null = null
 export function catalogCached() {
   return catalogCache !== null
 }
+
+/** Re-evaluate date based status flags after the app crosses midnight. */
+export function refreshCatalogStatuses(now = new Date()): boolean {
+  if (!catalogCache) return false
+  refreshSearchStatuses(catalogCache.items, now)
+  refreshSearchStatuses(catalogCache.drugs, now)
+  refreshSearchStatuses(catalogCache.consumables, now)
+  return true
+}
 let metaLoading: Promise<CatalogMeta> | null = null
 let metaCache: CatalogMeta | null = null
 
@@ -47,7 +56,10 @@ export function metaReady() {
 }
 
 export function catalogReady() {
-  if (catalogCache) return Promise.resolve(catalogCache)
+  if (catalogCache) {
+    refreshCatalogStatuses()
+    return Promise.resolve(catalogCache)
+  }
   if (!catalogLoading) {
     catalogLoading = loadCatalog()
       .then((data) => {

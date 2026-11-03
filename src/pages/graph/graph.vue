@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import ContentNotice from '../../components/ContentNotice.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import SiteFoot from '../../components/SiteFoot.vue'
 import SearchTermsNotice from '../../components/SearchTermsNotice.vue'
 import { loadSearchTerms, searchTermRevision } from '../../lib/search-terms'
 import { useContentTranslation, contentRevision } from '../../lib/content'
 import { tibetanFontReady } from '../../lib/font'
-import { onHide, onLoad, onShareAppMessage, onShareTimeline, onShow, onUnload } from '@dcloudio/uni-app'
+import { onHide, onLoad, onReady, onResize, onShareAppMessage, onShareTimeline, onShow, onUnload } from '@dcloudio/uni-app'
 import {
   addDrugClassEdges,
   buildStar,
@@ -466,11 +467,13 @@ function localPoint(touch: TouchLike): Point {
 
 /** 重新量画布在页面上的位置。异步的，所以手势开始时发起，后续移动用新量到的值。 */
 function refreshCanvasRect() {
+  if (!graphPageActive || !graphPageReady) return
   const query = uni.createSelectorQuery()
   query
     .select('#graph')
     .fields({ rect: true, size: true })
     .exec((res) => {
+      if (!graphPageActive || !graphPageReady) return
       const first = res && res[0]
       if (!first || typeof first.left !== 'number') return
       sizeRef.value = { w: first.width || sizeRef.value.w, h: first.height || sizeRef.value.h, left: first.left, top: first.top }
@@ -600,6 +603,11 @@ function trackPinch(touches: TouchLike[]): boolean {
   viewRef.value.y = spot.y - sizeRef.value.h / 2 - pinchWorld.y * zoom
   draw()
   return true
+}
+
+/** 窗口尺寸变化只重量画布位置，不改缩放。单独声明是因为解绑要和注册用同一个函数引用。 */
+function onGraphWindowResize() {
+  refreshCanvasRect()
 }
 
 let startPoint: Point = { x: 0, y: 0 }
@@ -899,11 +907,13 @@ function openItem(id: string) {
 }
 
 function initCanvas() {
+  if (!graphPageActive || !graphPageReady) return
   const query = uni.createSelectorQuery()
   query
     .select('#graph')
     .fields({ node: true, size: true, rect: true })
     .exec((res) => {
+      if (!graphPageActive || !graphPageReady) return
       const first = res && res[0]
       if (!first || !first.node) {
         error.value = t('graph.canvasFail')
@@ -960,6 +970,11 @@ function applyCatalog(data: Awaited<ReturnType<typeof catalogReady>>, id: string
 const unavailable = ref(false)
 /** 规范回答的目录版本和本地钉住的不是同一份：这一页停在旧版本，关系没有混用。 */
 const specError = ref('')
+// onShow runs before the first render. Query the canvas only after onReady;
+// otherwise the H5 selector adapter dereferences a page whose $el is still null.
+let graphPageActive = true
+let graphPageReady = false
+let graphPageDisposed = false
 
 function showStar(id: string) {
   unavailable.value = false
@@ -1026,9 +1041,10 @@ function loadGraph() {
   error.value = ''
   void catalogReady()
     .then((data) => {
+      if (graphPageDisposed) return
       catalogWarnings.value = Boolean(data.warnings.length)
       applyCatalog(data, center.value || seed.value)
-      initCanvas()
+      void nextTick(initCanvas)
     })
     .catch((err) => {
       error.value = err instanceof Error ? err.message : t('home.loadFail')
@@ -1037,23 +1053,41 @@ function loadGraph() {
 }
 
 onLoad((query) => {
+  graphPageActive = true
   applyChrome()
   enableShare()
   seed.value = routeValue(query?.id)
   loadGraph()
 })
 
+onReady(() => {
+  graphPageReady = true
+  initCanvas()
+})
+
 onShow(() => {
+  graphPageActive = true
   applyChrome()
   // 没有常驻的动画循环，回到页面时得自己重画一遍，否则画布可能是空的。
   // 同时重新量画布位置：离开期间页面可能滚过、窗口可能变过。
-  refreshCanvasRect()
-  draw()
-  uni.onWindowResize(refreshCanvasRect)
+  void nextTick(() => {
+    if (!ready.value) initCanvas()
+    else refreshCanvasRect()
+    draw()
+  })
+  uni.onWindowResize(onGraphWindowResize)
+})
+
+// 横竖屏切换时画布的宽高比变了。只重量位置会把旧缩放留在新尺寸上，四周被裁或缩成一团，
+// 所以按新尺寸重取画布节点再适配一遍。
+onResize(() => {
+  if (!graphPageActive || !graphPageReady) return
+  initCanvas()
 })
 
 onHide(() => {
-  uni.offWindowResize(refreshCanvasRect)
+  graphPageActive = false
+  uni.offWindowResize(onGraphWindowResize)
   stopGraphMotion()
 })
 
@@ -1082,7 +1116,13 @@ function stopGraphMotion() {
   clearTimeout(relatedFreshTimer)
 }
 
-onUnload(stopGraphMotion)
+onUnload(() => {
+  graphPageActive = false
+  graphPageReady = false
+  graphPageDisposed = true
+  uni.offWindowResize(onGraphWindowResize)
+  stopGraphMotion()
+})
 
 const shareTitle = computed(() => {
   const item = selectedItem.value
@@ -1101,7 +1141,7 @@ onShareTimeline(() => ({
 </script>
 
 <template>
-  <view class="yb-page graph-page" :class="[{ 'theme-dark': dark }, localeClass]">
+  <view class="yb-page graph-page wide-data-page" :class="[{ 'theme-dark': dark }, localeClass]">
     <HomePill />
     <LocalApiBadge />
     <view class="graph-head">
@@ -1188,6 +1228,7 @@ onShareTimeline(() => ({
       <view v-if="showAllLinks && hiddenSelectedLinks" class="graph-more" hover-class="is-press" :hover-stay-time="80" @click="showAllLinks = false">{{ t('graph.collapse') }}</view>
       <view class="graph-selection-actions"><view class="graph-open" hover-class="is-press" :hover-stay-time="80" @click="openItem(selectedItem.id)">{{ isSpec(selectedItem) ? t('graph.openSpec') : t('graph.open') }}</view><view class="graph-focus" hover-class="is-press" :hover-stay-time="80" @click="fitView">{{ t('graph.fitView') }}</view></view>
     </view>
+    <SiteFoot />
   </view>
 </template>
 
@@ -1208,7 +1249,7 @@ onShareTimeline(() => ({
 .graph-search-icon { flex: none; color: var(--yb-text-3); font-size: 34rpx; line-height: 1; }
 .graph-search-input { min-width: 0; flex: 1; height: 68rpx; border: 0; background: transparent; color: var(--yb-text); font-size: 25rpx; }
 .graph-search-input.is-tibetan { font-family: 'QhybTibetan', 'Microsoft Himalaya', serif; font-size: 30rpx; }
-.graph-search-clear { width: 42rpx; height: 42rpx; flex: none; border-radius: 50%; background: var(--yb-clear-bg); color: var(--yb-text-3); font-size: 30rpx; line-height: 38rpx; text-align: center; }
+.graph-search-clear { width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--yb-clear-bg); color: var(--yb-text-3); font-size: 30rpx; line-height: 44px; text-align: center; }
 .graph-search-results { position: absolute; z-index: 5; left: -1rpx; right: -1rpx; top: 78rpx; overflow: hidden; border: 1rpx solid var(--yb-border); border-radius: 18rpx; background: var(--yb-surface); box-shadow: 0 16rpx 40rpx rgba(26,45,90,.16); }
 .theme-dark .graph-search-results { box-shadow: 0 16rpx 40rpx rgba(0,0,0,.35); }
 /* 下拉结果跟着关键词长出来，和关联节点同一个拍子。is-fresh 只在结果换了一批时
@@ -1237,11 +1278,16 @@ onShareTimeline(() => ({
 .graph-limit-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 34rpx; height: 34rpx; margin-left: 8rpx; padding: 0 8rpx; border-radius: 8rpx; background: #fff0d2; color: #b45309; font-size: 20rpx; font-weight: 800; line-height: 34rpx; vertical-align: middle; }
 .graph-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12rpx; padding: 16rpx 16rpx 12rpx 20rpx; border-bottom: 1rpx solid var(--yb-border); }
 .graph-toolbar-hint { min-width: 220rpx; flex: 1; color: var(--yb-text-3); font-size: 21rpx; line-height: 1.4; }
-.graph-tools { display: flex; align-items: center; gap: 6rpx; flex: none; }
-.graph-tool, .graph-zoom { display: flex; align-items: center; justify-content: center; width: 54rpx; height: 50rpx; border: 1rpx solid var(--yb-border); border-radius: 12rpx; background: var(--yb-surface); color: var(--yb-text-2); font-size: 27rpx; line-height: 1; }
+.graph-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.graph-tool, .graph-zoom { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 44px; min-height: 44px; border: 1rpx solid var(--yb-border); border-radius: 12rpx; background: var(--yb-surface); color: var(--yb-text-2); font-size: 27rpx; line-height: 1.5; }
 .graph-zoom { width: 68rpx; border-color: transparent; background: var(--yb-primary-soft); color: var(--yb-primary); font-size: 21rpx; }
 .graph-tool-wide { width: auto; padding: 0 14rpx; font-size: 22rpx; }
 .graph-canvas-box { position: relative; width: 100%; height: 760rpx; background: var(--yb-surface); }
+/* 屏幕变矮时 760rpx 会比可视高度还高，画布被顶出屏幕。只在矮屏上封顶：
+   PC 上把窗口拖宽但保持高度时不该把画布压矮。 */
+@media (max-height: 500px) {
+  .graph-canvas-box { height: 60vh; max-height: 760rpx; }
+}
 .graph-canvas { display: block; width: 100%; height: 100%; }
 .graph-loading, .graph-canvas-hint { position: absolute; left: 50%; top: 50%; padding: 12rpx 20rpx; border: 1rpx solid var(--yb-border); border-radius: 999rpx; background: var(--yb-surface); color: var(--yb-text-3); font-size: 22rpx; transform: translate(-50%,-50%); pointer-events: none; white-space: nowrap; }
 .graph-back { position: absolute; left: 16rpx; top: 16rpx; z-index: 3; display: flex; align-items: center; gap: 4rpx; max-width: 320rpx; padding: 8rpx 18rpx 8rpx 12rpx; border: 1rpx solid var(--yb-border); border-radius: 999rpx; background: rgba(255,255,255,.92); color: var(--yb-text-2); font-size: 22rpx; backdrop-filter: blur(8px); }
@@ -1309,9 +1355,9 @@ onShareTimeline(() => ({
 .graph-related-arrow { flex: none; color: var(--yb-text-3); font-size: 34rpx; }
 .graph-empty-related, .graph-empty-copy { color: var(--yb-text-3); font-size: 23rpx; line-height: 1.55; }
 .graph-empty-related { padding: 18rpx 0; }
-.graph-more { padding: 14rpx 0 2rpx; color: var(--yb-primary); font-size: 23rpx; text-align: center; }
+.graph-more { display: flex; align-items: center; justify-content: center; min-height: 44px; color: var(--yb-primary); font-size: 24rpx; text-align: center; }
 .graph-selection-actions { gap: 12rpx; margin-top: 18rpx; }
-.graph-open, .graph-focus { flex: 1; min-height: 76rpx; border-radius: 16rpx; font-size: 25rpx; line-height: 76rpx; text-align: center; }
+.graph-open, .graph-focus { display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 1; min-width: 0; min-height: 44px; padding: 14rpx; border-radius: 16rpx; font-size: 25rpx; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
 .graph-open { background: var(--yb-btn); color: var(--yb-btn-fg); font-weight: 700; }
 .graph-focus { border: 1rpx solid var(--yb-chip-on-border); background: var(--yb-primary-soft); color: var(--yb-primary); }
 .lang-bo .graph-title { line-height: 1.5; letter-spacing: 0; }

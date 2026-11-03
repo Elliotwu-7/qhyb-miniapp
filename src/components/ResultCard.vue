@@ -53,7 +53,8 @@ const liveLabel = computed(() => t('result.beforeStopLevel', { level: levelLabel
 const hcPriceText = computed(() => t(`hc.price.${props.item.hcPriceLabel}`))
 const hcIsRange = computed(() => (props.item.hcPrice || '').includes('~'))
 /** 名字太长（中文长项目名，或切到英文/藏文后变长的同一条）就降一档字号，见 lib/fit.ts。 */
-const nameFit = computed(() => fitClass(ct(props.item.name)))
+const nameFit = computed(() => fitClass(ctSoft(props.item.name)))
+function openLabel() { uni.navigateTo({url:`/pages/label/label?drug=${encodeURIComponent(props.item.id)}&name=${encodeURIComponent(props.item.name)}`}) }
 </script>
 
 <template>
@@ -66,7 +67,7 @@ const nameFit = computed(() => fitClass(ct(props.item.name)))
     <template v-if="specCard">
       <view class="result-main">
         <view class="result-name" :class="nameFit">
-          <text>{{ ct(item.name) }}</text>
+          <text>{{ ctSoft(item.name) }}</text>
           <text class="limit-badge spec-kind">{{ t('common.spec') }}</text>
         </view>
         <view class="result-meta">
@@ -80,7 +81,7 @@ const nameFit = computed(() => fitClass(ct(props.item.name)))
       <view v-if="item.paid === false" class="status-strip stop">{{ item.kind === 'excluded' ? t('result.fundExcluded') : t('result.commercial') }}</view>
       <view v-if="item.special" class="status-strip pending">{{ t('result.special') }}</view>
       <view class="result-main">
-        <view class="result-name" :class="nameFit"><text>{{ ct(item.name) }}</text><text v-if="isLimitedDrug(item)" class="limit-badge">{{ t('common.limitedShort') }}</text></view>
+        <view class="result-name" :class="nameFit"><text>{{ ctSoft(item.name) }}</text><text v-if="isLimitedDrug(item)" class="limit-badge">{{ t('common.limitedShort') }}</text></view>
         <view class="result-meta">
           <text>{{ item.kind ? drugKindText(item.kind) : t('common.drug') }}</text>
           <text v-if="item.payClass">{{ payLabel(item.payClass) }}</text>
@@ -92,6 +93,7 @@ const nameFit = computed(() => fitClass(ct(props.item.name)))
         <view v-for="(hit, i) in pharmacopoeia" :key="i" class="result-note">{{ t('drug.pharmacopoeia') }}：{{ pharmacopoeiaText(hit) }}</view>
       </view>
       <HopList :hops="hops || NO_HOPS" as-drug @jump="emit('jump', $event)" />
+      <view class="result-cta" @click.stop="openLabel">{{ t('nav.label') }} ›</view>
       <ReactionBar :item="item" />
     </template>
     <template v-else-if="consumable">
@@ -99,7 +101,7 @@ const nameFit = computed(() => fitClass(ct(props.item.name)))
       <view v-else-if="pending" class="status-strip pending">{{ t('hc.status.pending') }}</view>
       <view class="result-main">
         <view class="result-name" :class="[nameFit, { 'is-stopped': stopped }]">
-          <text>{{ ct(item.name) }}</text>
+          <text>{{ ctSoft(item.name) }}</text>
           <text class="limit-badge hc-kind">{{ hcKindText(item.hcKind) }}</text>
         </view>
         <view class="result-meta">
@@ -127,7 +129,7 @@ const nameFit = computed(() => fitClass(ct(props.item.name)))
       <view v-else-if="item.merged" class="status-strip merge">{{ t('result.merged') }}</view>
       <view v-else-if="upcoming" class="status-strip soon">{{ t('result.stopsAt', { date: laterDateText(item.stopAt) }) }}</view>
       <view class="result-main">
-        <view class="result-name" :class="[nameFit, { 'is-stopped': stopped }]">{{ ct(item.name) }}</view>
+        <view class="result-name" :class="[nameFit, { 'is-stopped': stopped }]">{{ ctSoft(item.name) }}</view>
         <view class="result-meta">
           <text>{{ item.code || t('result.noCode') }}</text>
           <text>{{ item.cat1 ? categoryLabel(item.cat1) : t('result.uncategorized') }}</text>

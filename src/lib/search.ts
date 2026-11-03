@@ -230,9 +230,12 @@ function isSubsequence(haystack: string, needle: string) {
 function aliasHit(item: SearchItem, qn: string, tibetan: boolean): 'exact' | 'part' | null {
   const indexed = asIndexed(item)
   const aliases = indexed ? indexed.aliasesN : item.aliases.map(norm)
-  // 藏文别名是查询时才取到的，而且只有藏文查询才用得上：中文、拼音、编码的查询
-  // 规整之后不含藏文字母，不可能和藏文别名对上，这一查每条都白做。
-  const translated = tibetan ? translatedNameMatch(item.name, qn) : null
+  // 英文、藏文参考词条是查询时才取到的；中文和拼音查询不可能和它们对上，
+  // 不必为每个候选做一次词库查找。
+  // Reference terms include both English and Tibetan. Only query these extra
+  // aliases when the normalized query can actually match them; Chinese names
+  // and pinyin do not need a map lookup for every candidate.
+  const translated = (tibetan || /^[a-z0-9]+$/i.test(qn)) ? translatedNameMatch(item.name, qn) : null
   if (aliases.includes(qn) || translated === 'exact') return 'exact'
   return aliases.some((an) => an.includes(qn)) || translated === 'part' ? 'part' : null
 }
@@ -258,6 +261,38 @@ export function prepareSearchItems(items: SearchItem[], now = new Date()): Index
   return items as IndexedItem[]
 }
 
+/** Build the same complete index in short tasks so loading never freezes input. */
+export async function prepareSearchItemsAsync(items: SearchItem[], now = new Date()): Promise<IndexedItem[]> {
+  let offset = 0
+  let started = Date.now()
+  while (offset < items.length) {
+    prepareSearchItems(items.slice(offset, offset + 32), now)
+    offset += 32
+    if (offset < items.length && Date.now() - started >= 10) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      started = Date.now()
+    }
+  }
+  return items as IndexedItem[]
+}
+
+/**
+ * Status flags are indexed for fast filtering, but date based status changes
+ * at midnight while the app can stay open for days. Refresh the flags when a
+ * page resumes instead of requiring a full catalog download.
+ */
+export function refreshSearchStatuses(items: SearchItem[], now = new Date()): void {
+  items.forEach((item) => {
+    const rec = asIndexed(item)
+    if (!rec) return
+    rec.stopped = isEffectivelyStopped(item, now)
+    rec.pending = isUpcomingExecute(item, now)
+    rec.upcoming = isUpcoming(item, now)
+    rec.chargeable = !rec.stopped && !rec.pending
+  })
+  filteredBySource = new WeakMap<SearchItem[], Map<string, SearchItem[]>>()
+}
+
 export function buildNameIndex(items: SearchItem[]): Map<string, SearchItem> {
   const byName = new Map<string, SearchItem>()
   items.forEach((item) => {
@@ -267,7 +302,7 @@ export function buildNameIndex(items: SearchItem[]): Map<string, SearchItem> {
 }
 
 export function scoreItem(item: SearchItem, query: string, contentDf = 0, contentAllowed = false): number {
-  return scoreItemNorm(item, query.trim(), contentDf, contentAllowed)
+  return scoreItemNorm(item, norm(query), contentDf, contentAllowed)
 }
 
 /** 查询已经规整过的打分。searchCatalog 一次查询要给成百上千条打分，规整和
@@ -335,6 +370,7 @@ export function searchCatalog(items: SearchItem[], query: string): SearchItem[] 
   const q = query.trim()
   if (!q) return items
   const qn = norm(q)
+  if (!qn) return []
   // 字母判定和藏文判定都只和查询有关，提到循环外面算一次：拼音那一档是子序列匹配，
   // 纯字母数字的查询退回全量扫描，每条都要重判一次的话这一下就被放大一万多倍。
   // 藏文别名只对得上含藏文字母的查询，中文和拼音查询不必每条都去查一次别名表。
@@ -377,14 +413,20 @@ export function searchCatalog(items: SearchItem[], query: string): SearchItem[] 
         if (covered.has(item)) return
         const indexed = asIndexed(item)
         const codeLower = indexed ? indexed.codeLower : (item.code || '').toLowerCase()
-        if (codeLower.includes(qn)) ranked.push({ s: scoreItemNorm(item, qn, 0, false, alpha, tibetan), item })
+        if (codeLower.includes(qn)) {
+          covered.add(item)
+          ranked.push({ s: scoreItemNorm(item, qn, 0, false, alpha, tibetan), item })
+        }
       })
     } else {
       items.forEach((item) => {
         if (covered.has(item)) return
         const indexed = asIndexed(item)
         const codeLower = indexed ? indexed.codeLower : (item.code || '').toLowerCase()
-        if (codeLower.includes(qn)) ranked.push({ s: scoreItemNorm(item, qn, 0, false, alpha, tibetan), item })
+        if (codeLower.includes(qn)) {
+          covered.add(item)
+          ranked.push({ s: scoreItemNorm(item, qn, 0, false, alpha, tibetan), item })
+        }
       })
     }
     if (contentPool) {
@@ -518,7 +560,7 @@ export type ConsumableFilter = 'all' | 'catalog' | 'product' | 'lot'
  *  首页每敲一个字都要把服务项目、药品、耗材各筛一遍，筛出来的数组每次都是新的，
  *  倒排那一侧按数组身份记的成员集合也就跟着每次重建。同一组筛选条件在连着打字时
  *  不会变，源数组只在目录重新加载时才换，所以按这两样记一次就够了。 */
-const filteredBySource = new WeakMap<SearchItem[], Map<string, SearchItem[]>>()
+let filteredBySource = new WeakMap<SearchItem[], Map<string, SearchItem[]>>()
 
 function cachedFilter(source: SearchItem[], key: string, matches: (item: SearchItem) => boolean): SearchItem[] {
   // box、hit 都声明在函数顶层：写进 if 块里的 const 降级成 ES5 会提升成 var，

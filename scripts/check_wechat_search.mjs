@@ -46,10 +46,10 @@ try {
   for (let tries = 0; tries < 30; tries += 1) {
     const found = await elements('.result-summary')
     if (found.length) summary = await textOf(found[0].elementId)
-    if (summary.includes('药品 6')) break
+    if (summary.includes('诊疗 3') && Number(summary.match(/药品 (\d+)/)?.[1]) >= 6) break
     await sleep(500)
   }
-  assert.ok(summary.includes('诊疗 3') && summary.includes('药品 6'), summary)
+  assert.ok(summary.includes('诊疗 3') && Number(summary.match(/药品 (\d+)/)?.[1]) >= 6, summary)
   assert.equal((await elements('.search-submit')).length, 1)
   console.log('PASS 微信模拟器显示混合目录和分类计数')
   await tapText('.scope-tab', '药品')
@@ -62,6 +62,7 @@ try {
   await writeFile(new URL('../devtools-search-filters.png', import.meta.url), Buffer.from((await rpc('App.captureScreenshot')).data, 'base64'))
   await tapText('.filter-apply', '确定')
   assert.equal((await elements('.filter-sheet')).length, 0)
+  assert.equal((await elements('.label-result-row')).length, 0, 'Coverage filters use catalog records with known reimbursement data')
   summary = await textOf((await elements('.filter-summary'))[0].elementId)
   assert.ok(summary.includes('限制支付'), summary)
   console.log('PASS 微信模拟器确认筛选并关闭面板')

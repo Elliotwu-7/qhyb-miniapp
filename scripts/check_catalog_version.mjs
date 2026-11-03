@@ -8,6 +8,7 @@ let current = 'v20260923000000-123456789abc'
 const first = current
 let fail = false
 function load(name) {
+  if (name === './origin') return { QYB_ORIGIN: 'https://qhyb.lynkco.site' }
   if (name === './i18n') return { t: key => key }
   if (!name.startsWith('./')) return require(name)
   if (cache.has(name)) return cache.get(name)

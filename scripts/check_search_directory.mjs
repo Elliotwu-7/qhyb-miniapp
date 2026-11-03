@@ -7,6 +7,7 @@ import ts from 'typescript'
 const require = createRequire(import.meta.url)
 const modules = new Map()
 function load(name) {
+  if (name === './origin') return { QYB_ORIGIN: 'https://qhyb.lynkco.site' }
   if (name === './i18n') return { t: (key) => key }
   if (!name.startsWith('./')) return require(name)
   if (modules.has(name)) return modules.get(name)

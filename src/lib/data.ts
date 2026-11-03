@@ -3,10 +3,11 @@ import { unpackProduct, unpackSources, type LabelProduct, type LabelSources } fr
 import { ungzip } from 'pako'
 import { failErrorAt } from './fail'
 import { t } from './i18n'
-import { prepareSearchItems } from './search'
+import { prepareSearchItemsAsync } from './search'
 import { resetCatalogProgress, stepCatalogProgress } from './progress'
 import { DRUG_KIND_LABEL, isDrug, type AuditGroup, type AuditRow, type CatalogEdge, type CatalogMeta, type ConsumableKind, type DrugItem, type DrugKind, type HcDetail, type HcLink, type HcSpecRow, type HcVariant, type HcVersionRow, type ItemDetail, type PriceEvent, type SearchItem, type Successor } from './types'
 import { QYB_ORIGIN } from './origin'
+import { mpDrugLabelProduct } from './api'
 
 export const DATA_BASE = `${QYB_ORIGIN}/data`
 
@@ -153,24 +154,31 @@ export function unpackSearch(pack: SearchPack): SearchItem[] {
     fields.forEach((key, i) => {
       raw[key] = row[i]
     })
-    const sucRaw = (raw.successors as unknown[] | null) || []
+    const sucRaw = Array.isArray(raw.successors) ? raw.successors : []
     const successors: Successor[] = sucRaw.map((entry) => {
       if (Array.isArray(entry)) {
         return { id: String(entry[0] || ''), code: String(entry[1] || ''), name: String(entry[2] || ''), mergeNote: '' }
       }
-      return entry as Successor
-    })
+      if (!entry || typeof entry !== 'object') return null
+      const successor = entry as Record<string, unknown>
+      return {
+        id: String(successor.id || ''),
+        code: String(successor.code || ''),
+        name: String(successor.name || ''),
+        mergeNote: String(successor.mergeNote || ''),
+      }
+    }).filter((entry): entry is Successor => Boolean(entry?.id || entry?.name || entry?.code))
     return {
       id: String(raw.id || ''),
       code: String(raw.code || ''),
       name: String(raw.name || ''),
-      aliases: (raw.aliases as string[]) || [],
+      aliases: stringList(raw.aliases),
       pi: String(raw.pi || ''),
       py: String(raw.py || ''),
       aliasPi: String(raw.aliasPi || ''),
       aliasPy: String(raw.aliasPy || ''),
-      status: raw.status ? 'active' : 'stopped',
-      merged: Boolean(raw.merged),
+      status: (booleanFlag(raw.status) ? 'active' : 'stopped') as SearchItem['status'],
+      merged: booleanFlag(raw.merged),
       unit: String(raw.unit || ''),
       cat1: String(raw.cat1 || ''),
       payClass: String(raw.payClass || ''),
@@ -180,13 +188,13 @@ export function unpackSearch(pack: SearchPack): SearchItem[] {
       priceL1: String(raw.priceL1 || ''),
       stopAt: String(raw.stopAt || ''),
       executeAt: String(raw.executeAt || ''),
-      mergeFrom: (raw.mergeFrom as string[]) || [],
+      mergeFrom: stringList(raw.mergeFrom),
       successors,
       source: String(raw.source || ''),
       remark: String(raw.remark || ''),
       contentText: String(raw.cx || ''),
     }
-  })
+  }).filter((item) => Boolean(item.id && item.name))
 }
 
 export function unpackDetail(raw: Record<string, unknown> | undefined): ItemDetail {
@@ -225,6 +233,10 @@ export function loadMeta() {
     // 白下 150KB。和其它包一样先试 .gz，拿不到再退回原文。
     metaPromise = requestGzipJson<CatalogMeta>(`${DATA_BASE}/meta.json.gz`)
       .catch(() => requestJson<CatalogMeta>(`${DATA_BASE}/meta.json`))
+      .then((meta) => {
+        if (!meta || !meta.stats || typeof meta.stats !== 'object' || Array.isArray(meta.stats)) throw new Error(t('audit.invalidData'))
+        return { ...meta, categories: stringList(meta.categories), units: stringList(meta.units), payTypes: stringList(meta.payTypes), payClasses: stringList(meta.payClasses) }
+      })
       .catch((err) => {
         metaPromise = null
         throw err
@@ -248,6 +260,18 @@ function stringList(value: unknown): string[] {
   return value.map((entry) => String(entry))
 }
 
+function booleanFlag(value: unknown, fallback = false): boolean {
+  let normalized = ''
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value !== 0
+  if (typeof value === 'string') {
+    normalized = value.trim().toLowerCase()
+    if (['1', 'true', 'yes', 'active', '是'].includes(normalized)) return true
+    if (['0', 'false', 'no', 'stopped', '否', ''].includes(normalized)) return false
+  }
+  return fallback
+}
+
 export function unpackDrugs(pack: FieldPack): DrugItem[] {
   return pack.r.map((row) => {
     const raw = rowRecord(pack.f, row)
@@ -256,22 +280,22 @@ export function unpackDrugs(pack: FieldPack): DrugItem[] {
       kind: String(raw.kind || '') as DrugKind,
       no: String(raw.no || ''),
       name: String(raw.name || ''),
-      aliases: (raw.aliases as string[]) || [],
-      forms: (raw.forms as string[]) || [],
+      aliases: stringList(raw.aliases),
+      forms: stringList(raw.forms),
       payClass: String(raw.payClass || ''),
       classCode: String(raw.classCode || ''),
       className: String(raw.className || ''),
       remark: String(raw.remark || ''),
       protocol: String(raw.protocol || ''),
-      special: Boolean(raw.special),
-      paid: raw.paid !== false,
+      special: booleanFlag(raw.special),
+      paid: booleanFlag(raw.paid, true),
       brand: String(raw.brand || ''),
       indication: String(raw.indication || ''),
       pi: String(raw.pi || ''),
       py: String(raw.py || ''),
       executeAt: String(raw.executeAt || ''),
     }
-  })
+  }).filter((item) => Boolean(item.id && item.name))
 }
 
 export function unpackEdges(pack: FieldPack): CatalogEdge[] {
@@ -284,7 +308,7 @@ export function unpackEdges(pack: FieldPack): CatalogEdge[] {
       rel: (['name', 'consumable', 'indication', 'class'].includes(rel) ? rel : 'text') as CatalogEdge['rel'],
       src: String(raw.src || 'inferred'),
     }
-  })
+  }).filter((edge) => Boolean(edge.drugId && edge.serviceId))
 }
 
 export function drugAsSearchItem(drug: DrugItem): SearchItem {
@@ -325,7 +349,10 @@ export function drugAsSearchItem(drug: DrugItem): SearchItem {
 }
 
 function isFieldPack(data: unknown): data is FieldPack {
-  return Boolean(data && typeof data === 'object' && Array.isArray((data as FieldPack).f) && Array.isArray((data as FieldPack).r))
+  if (!data || typeof data !== 'object') return false
+  const pack = data as FieldPack
+  return Array.isArray(pack.f) && pack.f.every((field) => typeof field === 'string')
+    && Array.isArray(pack.r) && pack.r.every(Array.isArray)
 }
 
 // ---- 药品说明书（分片，和 details 同一套 djb2 键）----
@@ -425,7 +452,7 @@ function loadLabelShard(shard: string): Promise<void> {
   const request = requestGzipJson<{ r?: Record<string, unknown> }>(url)
     .catch(() => requestJson<{ r?: Record<string, unknown> }>(`${DATA_BASE}/labels/${shard}.json`))
     .then((pack) => {
-      if (!pack || !pack.r || typeof pack.r !== 'object') throw new Error(t('audit.invalidData'))
+      if (!pack || !pack.r || typeof pack.r !== 'object' || Array.isArray(pack.r)) throw new Error(t('audit.invalidData'))
       labelShards[shard] = (pack && pack.r) || {}
     })
     .finally(() => labelRequests.delete(shard))
@@ -448,7 +475,7 @@ export async function fetchDrugLabels(ids: string[]): Promise<Record<string, Dru
 
 const productCache = new Map<string, Record<string, unknown>>()
 const productPending = new Map<string, Promise<Record<string, unknown>>>()
-export async function fetchLabelProduct(id: string): Promise<LabelProduct> {
+async function fetchCatalogLabelProduct(id: string): Promise<LabelProduct> {
   if (!/^[a-f0-9]{24}$/.test(id)) throw new Error(t('audit.invalidData'))
   const shard = detailShard(id, 256)
   if (productCache.has(shard)) return unpackProduct(productCache.get(shard)![id], id)
@@ -466,6 +493,18 @@ export async function fetchLabelProduct(id: string): Promise<LabelProduct> {
   }
   const rows = await request
   return unpackProduct(rows[id], id)
+}
+
+/** Stable content IDs let the full library and catalog shards share a product. */
+export async function fetchLabelProduct(id: string): Promise<LabelProduct> {
+  if (!/^[a-f0-9]{24}$/.test(id)) throw new Error(t('audit.invalidData'))
+  let response: Awaited<ReturnType<typeof mpDrugLabelProduct>>
+  try {
+    response = await mpDrugLabelProduct(id)
+    return unpackProduct(response.product, id)
+  } catch {
+    return fetchCatalogLabelProduct(id)
+  }
 }
 
 function requestOptionalPack(name: string) {
@@ -504,6 +543,22 @@ function requestUsage() {
   return usagePromise
 }
 
+/**
+ * 按项目代码给的使用说明（item-usage.json）。量表类条目散在「临床诊断」和
+ * 「民族医医疗服务」两个大类里，大类说明整章共用、每条都一样，这里存每条自己的。
+ * 有代码就用它，没有的条目仍走类别说明。这份缺了就当没有，不拖首页。
+ */
+let itemUsagePromise: Promise<Record<string, string> | null> | null = null
+
+function requestItemUsage() {
+  if (!itemUsagePromise) {
+    itemUsagePromise = requestGzipJson<Record<string, string>>(`${DATA_BASE}/item-usage.json.gz`)
+      .catch(() => requestJson<Record<string, string>>(`${DATA_BASE}/item-usage.json`))
+      .catch(() => { itemUsagePromise = null; return null })
+  }
+  return itemUsagePromise
+}
+
 // ---- 医用耗材（《青海省医保医用耗材及医疗服务项目目录汇编（2017 年至 2026 年）》）----
 // 三类共用一个包：catalog 是医保耗材目录编码，product 是挂网产品（按注册证聚合，
 // 规格和单价在详情分片里），lot 是带量采购中选结果。耗材和服务项目、药品走同一套
@@ -528,7 +583,7 @@ export function unpackHcItems(pack: FieldPack): SearchItem[] {
       id: String(raw.id || ''),
       code: String(raw.code || ''),
       name: String(raw.name || ''),
-      aliases: (raw.aliases as string[]) || [],
+      aliases: stringList(raw.aliases),
       pi: String(raw.pi || ''),
       py: String(raw.py || ''),
       aliasPi: String(raw.aliasPi || ''),
@@ -559,12 +614,12 @@ export function unpackHcItems(pack: FieldPack): SearchItem[] {
       hcPriceNote: note,
       hcBatches: (raw.batches as string[]) || [],
       hcNoticedAt: String(raw.noticedAt || ''),
-      hcPublicOk: Boolean(raw.publicOk),
+      hcPublicOk: booleanFlag(raw.publicOk),
       hcVersions: (raw.versions as string[]) || [],
       hcPath: String(raw.path || ''),
       hcCat2: String(raw.cat2 || ''),
     }
-  })
+  }).filter((item) => Boolean(item.id && item.name))
 }
 
 /**
@@ -583,7 +638,7 @@ export function unpackHcLinks(pack: { links?: unknown }): HcLink[] {
       note: String(raw.note || ''),
       detail: String(raw.detail || ''),
     }
-  })
+  }).filter((link) => Boolean(link.a))
 }
 
 /**
@@ -645,7 +700,7 @@ export function unpackHcDetail(raw: Record<string, unknown> | undefined, kind: C
     path: String(raw?.path || ''),
     versions: stringList(raw?.versions),
     history,
-    publicOk: Boolean(raw?.publicOk),
+    publicOk: booleanFlag(raw?.publicOk),
     specs,
     lotSpecs,
     // 带量的 batch 是联盟名（「人工晶体（陕西牵头省际联盟）」），不是批号。
@@ -753,7 +808,7 @@ export function buildHopIndex(
     const drug = byId.get(edge.drugId)
     const svc = byId.get(edge.serviceId)
     if (!drug || !svc) return
-    if (!hopVisible(drug)) return
+    if (!hopVisible(drug) || !hopVisible(svc)) return
     const forDrug = map.get(drug.id)
     if (forDrug) forDrug.push({ item: svc, rel: edge.rel })
     else map.set(drug.id, [{ item: svc, rel: edge.rel }])
@@ -783,10 +838,11 @@ function withProgress<T>(key: string, task: Promise<T>): Promise<T> {
 
 export async function loadCatalog() {
   resetCatalogProgress()
-  const [pack, meta, usage, drugPack, edgePack, hcPack, hcLinkPack] = await Promise.all([
+  const [pack, meta, usage, itemUsage, drugPack, edgePack, hcPack, hcLinkPack] = await Promise.all([
     withProgress('search', requestSearchPack()),
     withProgress('meta', loadMeta()),
     withProgress('usage', requestUsage()),
+    withProgress('item-usage', requestItemUsage()),
     withProgress('drugs', requestOptionalPack('drugs')),
     withProgress('edges', requestOptionalPack('edges')),
     withProgress('hc-items', requestOptionalPack('hc-items')),
@@ -799,9 +855,11 @@ export async function loadCatalog() {
   // specActive）。以前这里硬塞一条「全国医疗服务项目技术规范」进全部结果，搜「规范」
   // 会先撞上规范自己。
   const items = markRaw(
-    prepareSearchItems(
+    await prepareSearchItemsAsync(
       unpackSearch(pack).map((item) => {
-        const note = usage?.[item.cat1]
+        // 按项目代码的说明优先：量表类条目的大类说明整章共用，每条自己的在 item-usage 里。
+        const perItem = itemUsage?.[item.code]
+        const note = typeof perItem === 'string' && perItem ? perItem : usage?.[item.cat1]
         return { ...item, usageNote: typeof note === 'string' ? note : '' }
       }),
     ),
@@ -809,7 +867,7 @@ export async function loadCatalog() {
   let drugs: SearchItem[] = []
   let edges: CatalogEdge[] = []
   try {
-    if (drugPack) drugs = markRaw(prepareSearchItems(unpackDrugs(drugPack).map(drugAsSearchItem)))
+    if (drugPack) drugs = markRaw(await prepareSearchItemsAsync(unpackDrugs(drugPack).map(drugAsSearchItem)))
   } catch {
     drugs = []
   }
@@ -822,7 +880,7 @@ export async function loadCatalog() {
   let hcEdges: CatalogEdge[] = []
   let auditLinks: HcLink[] = []
   try {
-    if (hcPack) consumables = markRaw(prepareSearchItems(unpackHcItems(hcPack)))
+    if (hcPack) consumables = markRaw(await prepareSearchItemsAsync(unpackHcItems(hcPack)))
   } catch {
     consumables = []
   }
@@ -854,24 +912,35 @@ export async function loadCatalog() {
 }
 
 const shardCache: Record<string, Record<string, unknown>> = {}
+const shardRequests = new Map<string, Promise<Record<string, unknown>>>()
+
+function detailRows(pack: unknown): Record<string, unknown> {
+  if (!pack || typeof pack !== 'object' || Array.isArray(pack)) throw new Error(t('audit.invalidData'))
+  return pack as Record<string, unknown>
+}
 
 function loadDetailShard(shard: string): Promise<Record<string, unknown>> {
   if (shardCache[shard]) return Promise.resolve(shardCache[shard])
+  const pending = shardRequests.get(shard)
+  if (pending) return pending
   // 先拉 .gz：整块 d/xx.json 线上是 237KB，gzip 之后只有 51KB，真机上点一条
   // 结果要干等一大截主要就是这个。labels 分片一直是这么拉的。
-  return requestGzipJson<Record<string, unknown>>(`${DATA_BASE}/d/${shard}.json.gz`)
+  const request = requestGzipJson<Record<string, unknown>>(`${DATA_BASE}/d/${shard}.json.gz`)
     .catch(() => requestJson<Record<string, unknown>>(`${DATA_BASE}/d/${shard}.json`))
     .then((pack) => {
-      shardCache[shard] = pack || {}
+      shardCache[shard] = detailRows(pack)
       return shardCache[shard]
     })
+    .finally(() => shardRequests.delete(shard))
+  shardRequests.set(shard, request)
+  return request
 }
 
 export async function fetchItemDetail(id: string): Promise<ItemDetail> {
   const key = detailShard(id)
   if (!shardCache[key]) {
     await loadDetailShard(key).catch(async () => {
-      shardCache.__all = shardCache.__all || (await requestJson<Record<string, unknown>>(`${DATA_BASE}/details.json`))
+      shardCache.__all = shardCache.__all || detailRows(await requestJson<Record<string, unknown>>(`${DATA_BASE}/details.json`))
     })
   }
   const pack = shardCache[key] || shardCache.__all || {}
@@ -880,16 +949,22 @@ export async function fetchItemDetail(id: string): Promise<ItemDetail> {
 }
 
 const hcShardCache: Record<string, Record<string, unknown>> = {}
+const hcShardRequests = new Map<string, Promise<Record<string, unknown>>>()
 
 function loadHcShard(shard: string): Promise<Record<string, unknown>> {
   if (hcShardCache[shard]) return Promise.resolve(hcShardCache[shard])
+  const pending = hcShardRequests.get(shard)
+  if (pending) return pending
   // 和服务项目一样先拉 .gz：一个 hc 分片 27KB 左右，整目录 861KB。
-  return requestGzipJson<Record<string, unknown>>(`${DATA_BASE}/hc/${shard}.json.gz`)
+  const request = requestGzipJson<Record<string, unknown>>(`${DATA_BASE}/hc/${shard}.json.gz`)
     .catch(() => requestJson<Record<string, unknown>>(`${DATA_BASE}/hc/${shard}.json`))
     .then((pack) => {
-      hcShardCache[shard] = pack || {}
+      hcShardCache[shard] = detailRows(pack)
       return hcShardCache[shard]
     })
+    .finally(() => hcShardRequests.delete(shard))
+  hcShardRequests.set(shard, request)
+  return request
 }
 
 /**
@@ -907,7 +982,7 @@ export function prefetchDetail(item: Pick<SearchItem, 'id' | 'hcKind' | 'kind' |
   loadDetailShard(shard).catch(() => undefined)
 }
 export async function fetchHcDetail(id: string, kind: ConsumableKind): Promise<HcDetail> {
-  const pack = await loadHcShard(detailShard(id)).catch(() => ({}) as Record<string, unknown>)
+  const pack = await loadHcShard(detailShard(id))
   const row = pack[id]
   return unpackHcDetail(row && typeof row === 'object' ? (row as Record<string, unknown>) : undefined, kind)
 }

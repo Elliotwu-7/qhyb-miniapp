@@ -426,19 +426,13 @@ export function buildStar(
  * 与其摊开 84 个节点的糊图，不如直接给一个真实、看得清的入口。
  */
 export function topHub(edges: CatalogEdge[], byId: Map<string, SearchItem>): string {
-  const degree = new Map<string, number>()
+  const adjacency = adjacencyOf(edges, byId).adjacency
   let best = ''
   let bestDegree = -1
   let bestName = ''
 
-  edges.forEach((edge) => {
-    if (!byId.has(edge.drugId) || !byId.has(edge.serviceId)) return
-    degree.set(edge.drugId, (degree.get(edge.drugId) || 0) + 1)
-    degree.set(edge.serviceId, (degree.get(edge.serviceId) || 0) + 1)
-  })
-
-  Array.from(degree.keys()).forEach((id) => {
-    const count = degree.get(id) || 0
+  Array.from(adjacency.keys()).forEach((id) => {
+    const count = adjacency.get(id)?.size || 0
     const name = String(byId.get(id)?.name || '')
     if (count > bestDegree || (count === bestDegree && name.localeCompare(bestName, 'zh-CN') < 0)) {
       best = id

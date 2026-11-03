@@ -110,7 +110,7 @@ async function main() {
   await sleep(1800)
   const englishHome = await cdp.eval(`document.body.innerText.replace(/\\s+/g,' ').slice(0,900)`)
   check('英文跨页面保持', englishHome.includes('Qinghai public price directory') && englishHome.includes('Search medical services, drugs and consumables'), englishHome.slice(0, 160))
-  check('英文诊疗、药品、耗材、规范入口对等', await cdp.eval(`JSON.stringify([...document.querySelectorAll('.scope-tab')].map((n) => n.innerText.trim())) === JSON.stringify(['All', 'Medical service', 'Drug', 'Medical consumable', 'Specification'])`))
+  check('英文诊疗、药品、耗材、规范入口对等', await cdp.eval(`JSON.stringify([...document.querySelectorAll('.scope-tab')].map((n) => n.innerText.trim())) === JSON.stringify(['All', 'Services', 'Drugs', 'Supplies', 'Specs'])`))
 
   await cdp.eval(`location.hash='#/pages/me/me'`)
   await sleep(700)

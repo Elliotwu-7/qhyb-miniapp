@@ -13,6 +13,7 @@ function loader(stubs = {}, globals = {}) {
   const cache = new Map()
   const load = (name) => {
     if (name in stubs) return stubs[name]
+    if (name === './origin') return { QYB_ORIGIN: 'https://qhyb.lynkco.site' }
     if (name === './i18n') return { t: (key) => key }
     if (!name.startsWith('./')) return require(name)
     if (cache.has(name)) return cache.get(name)
@@ -101,11 +102,12 @@ assert.equal(session.hospitalLevel.value, 'L1')
 check('快速切换医院档位按顺序保存，旧回复和其他请求不覆盖最后选择')
 
 const pendingQueries = []
-const mockSession = { registered: vue.ref(true), hospitalLevel: vue.ref('L3'), consumeQuery: (q) => new Promise((resolve) => pendingQueries.push({ q, resolve })) }
+const mockSession = { registered: vue.ref(true), sessionBusy: vue.ref(false), hospitalLevel: vue.ref('L3'), consumeQuery: (q) => new Promise((resolve) => pendingQueries.push({ q, resolve })) }
 const script = readFileSync(new URL('../src/pages/index/index.vue', import.meta.url), 'utf8').split('<script setup lang="ts">')[1].split('</script>')[0]
 const module = { exports: {} }
 const deps = {
-  '@dcloudio/uni-app': { onLoad() {}, onHide() {}, onShow() {}, onShareAppMessage() {}, onShareTimeline() {} },
+  '@dcloudio/uni-app': { onLoad() {}, onHide() {}, onShow() {}, onReachBottom() {}, onUnload() {}, onShareAppMessage() {}, onShareTimeline() {} },
+  '../../lib/api': { mpCatalogSearch: async () => ({ items: [], total: 0, counts: {} }), mpNhcSpec: async () => ({ items: [], total: 0 }), mpPharmacopoeia: async () => ({ ok: true, byName: {} }) },
   '../../lib/session': mockSession,
   '../../lib/content': { useContentTranslation: () => ({ ct: (x) => x }) },
   '../../lib/history': { loadHistory: () => [], pushHistory: () => [] },
@@ -113,7 +115,7 @@ const deps = {
   '../../lib/theme': { themeMode: vue.ref('light') },
 }
 vm.runInNewContext(ts.transpileModule(`${script}\nexport { commitSearch, onClear, q, committed, searching };`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, {
-  module, exports: module.exports, uni: { showToast() {} },
+  module, exports: module.exports, setTimeout, clearTimeout, uni: { showToast() {}, pageScrollTo() {} },
   require(name) { if (name in deps) return deps[name]; if (name.endsWith('.vue')) return {}; if (name.startsWith('../../lib/')) return load('./' + name.split('/').at(-1)); return require(name) },
 })
 const page = module.exports

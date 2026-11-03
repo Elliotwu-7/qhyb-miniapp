@@ -15,6 +15,14 @@
       }
     },
     {
+      "path": "pages/agreement/agreement",
+      "style": { "navigationBarTitleText": "协议与隐私设置" }
+    },
+    {
+      "path": "pages/pharmacopoeia/pharmacopoeia",
+      "style": { "navigationBarTitleText": "中国药典 · 2025", "onReachBottomDistance": 200 }
+    },
+    {
       "path": "pages/me/me",
       "style": {
         "navigationBarTitleText": "我的"
@@ -106,6 +114,10 @@
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "青保查",
     "navigationBarBackgroundColor": "#F5F8FC",
-    "backgroundColor": "#F5F8FC"
+    "backgroundColor": "#F5F8FC",
+    "pageOrientation": "auto",
+    "rpxCalcMaxDeviceWidth": 960,
+    "rpxCalcBaseDeviceWidth": 375,
+    "rpxCalcIncludeWidth": 750
   }
 }

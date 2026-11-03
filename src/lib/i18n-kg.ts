@@ -1,0 +1,28 @@
+export const KG_MESSAGES: Record<string, Record<string, string>> = {
+  zh: {
+    'kg.title':'症状查检验', 'kg.related':'相关症状',
+    'kg.subtitle':'按症状找可能相关的检验项目（仅供参考）',
+    'kg.label':'症状关键词', 'kg.placeholder':'输入症状，如黄疸、头晕',
+    'kg.search':'查询', 'kg.loading':'正在查找相关检验…',
+    'kg.empty':'没有找到与该症状相关的检验项目',
+    'kg.hint':'输入症状关键词，查看可能相关的检验项目。',
+    'kg.failure':'查询失败，请重试', 'kg.retry':'重试', 'kg.more':'加载更多',
+    'kg.matches':'匹配症状：{symptoms}', 'kg.count':'已显示 {shown} / {total} 项',
+    'kg.category':'同类推断', 'kg.curated':'人工整理',
+    'kg.disclaimerShort':'仅供参考，不作诊断依据',
+    'kg.disclaimer':'仅供参考，不作诊断依据。结果由公开医学知识图谱经疾病关联推断，不构成医保目录或支付政策解释。',
+  },
+  en: {
+    'kg.title':'Find lab tests by symptom', 'kg.related':'Related symptoms',
+    'kg.subtitle':'Find potentially related tests by symptom (reference only)',
+    'kg.label':'Symptom keyword', 'kg.placeholder':'Enter a symptom, e.g. jaundice',
+    'kg.search':'Search', 'kg.loading':'Finding related tests…',
+    'kg.empty':'No related tests found for this symptom',
+    'kg.hint':'Enter a symptom keyword to find potentially related tests.',
+    'kg.failure':'Search failed. Please retry', 'kg.retry':'Retry', 'kg.more':'Load more',
+    'kg.matches':'Matched symptoms: {symptoms}', 'kg.count':'Showing {shown} of {total}',
+    'kg.category':'Category inference', 'kg.curated':'Manually compiled',
+    'kg.disclaimerShort':'For reference only, not a diagnosis',
+    'kg.disclaimer':'For reference only, not a diagnosis. Results are inferred through disease associations in public medical knowledge graphs and do not explain insurance coverage or payment policy.',
+  },
+}

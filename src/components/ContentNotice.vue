@@ -19,7 +19,15 @@ const { original, pending, failed, retry } = useContentTranslation()
 <style scoped>
 .content-notice { margin: 16rpx 0; padding: 18rpx 22rpx; border-radius: 16rpx; background: var(--yb-primary-soft); color: var(--yb-text-2); font-size: 23rpx; line-height: 1.75; }
 .content-actions { display: flex; flex-wrap: wrap; gap: 16rpx; margin-top: 10rpx; }
-.content-action { color: var(--yb-primary); padding: 10rpx 0; min-height: 40rpx; font-weight: 600; }
+.content-action { display: flex; align-items: center; color: var(--yb-primary); padding: 0 8rpx; min-height: 44px; font-weight: 600; }
 .content-status { margin-top: 8rpx; color: var(--yb-text-3); }
 .lang-bo { font-family: 'QhybTibetan', 'Noto Serif Tibetan', 'Microsoft Himalaya', sans-serif; font-size: 26rpx; line-height: 2; }
+@media (min-width: 751px) {
+  /* Translation context stays visible without pushing the first result below the fold. */
+  .content-notice { display: flex; align-items: center; gap: 18px; margin: 10px 0; padding: 12px 18px; font-size: 15px; line-height: 1.5; }
+  .content-note { flex: 1; min-width: 0; }
+  .content-status { flex: 1; min-width: 0; margin-top: 0; }
+  .content-actions { flex: none; margin-top: 0; gap: 8px; }
+  .content-action { min-height: 44px; padding: 0 6px; white-space: nowrap; }
+}
 </style>

@@ -85,7 +85,7 @@ page.theme-dark,
   --yb-surface: #1a2030;
   --yb-text: #e8ecf4;
   --yb-text-2: #b4bdcc;
-  --yb-text-3: #8b95a8;
+  --yb-text-3: #9aa5b8;
   --yb-border: #2c3548;
   --yb-stop-bg: #3a414d;
   --yb-merge: #f0a05a;
@@ -144,11 +144,507 @@ page.theme-dark,
 }
 
 .yb-page {
+  box-sizing: border-box;
   min-height: 100vh;
   padding: 24rpx 32rpx calc(48rpx + env(safe-area-inset-bottom));
   background: var(--yb-bg);
   color: var(--yb-text);
+  overflow-wrap: anywhere;
 }
+
+/* 宽窗口（PC 拖大、iPad 横屏）下内容不再一路拉满：收进一栏居中，两侧留白。
+   断点用 px，因为 rpx 在窗口超过 rpxCalcMaxDeviceWidth 后不再变化，媒体查询要按真实像素判断。 */
+@media (min-width: 751px) {
+  /* Foldable inner screen / tablet: use the available canvas while keeping a
+     readable measure for text-heavy sections. The old 750px cap left the
+     inner display and desktop with a narrow phone column. */
+  .yb-page {
+    width: 100%;
+    max-width: 1280px;
+    margin-left: auto;
+    margin-right: auto;
+    padding: 32px 48px calc(56px + env(safe-area-inset-bottom));
+  }
+  .yb-page .hero-copy,
+  .yb-page .top-bar,
+  .yb-page .search-box,
+  .yb-page .scope-tabs,
+  .yb-page .home-suggest,
+  .yb-page .home-notice,
+  .yb-page .content-notice,
+  .yb-page .level-hint,
+  .yb-page .filter-toolbar,
+  .yb-page .result-summary,
+  .yb-page .result-list,
+  .yb-page .surface,
+  .yb-page .member-card,
+  .yb-page .site-foot,
+  .yb-page .graph-head,
+  .yb-page .graph-stats,
+  .yb-page .graph-shell,
+  .yb-page .graph-note,
+  .yb-page .graph-selection,
+  .yb-page .ref-card,
+  .yb-page .pharma-card,
+  .yb-page .pharma-search,
+  .yb-page .pharma-volumes,
+  .yb-page .pharma-note,
+  .yb-page .pharma-text {
+    max-width: 1080px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .yb-page .hero-copy { margin-top: 8px; }
+  .yb-page .search-box { min-height: 64px; padding: 6px 18px 6px 24px; }
+  .yb-page .search-input { height: 54px; font-size: 18px; }
+  .yb-page .search-placeholder,
+  .yb-page .uni-input-placeholder.search-placeholder { font-size: 15px; }
+  .yb-page .scope-tabs { gap: 8px; margin-top: 18px; }
+  .yb-page .scope-tab { min-height: 44px; padding: 10px 16px; font-size: 15px; }
+  .yb-page .result-card { margin-bottom: 0; }
+  .yb-page .site-foot { margin-top: 48px; }
+  .symptom-page { width: 100%; max-width: 1080px !important; margin-left: auto; margin-right: auto; padding-left: 48px !important; padding-right: 48px !important; }
+  .rel-page { width: 100%; max-width: 1080px; margin-left: auto; margin-right: auto; padding-left: 48px; padding-right: 48px; }
+}
+
+@media (min-width: 900px) {
+  /* Foldable inner screens in landscape and medium desktop windows get two
+     readable result columns without making cards too narrow. */
+  .yb-page .result-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+  .yb-page .result-list > .result-row { min-width: 0; }
+  .yb-page .result-list > .result-row .result-card { height: 100%; box-sizing: border-box; margin-bottom: 0; }
+}
+
+@media (min-width: 1100px) {
+  /* Desktop: result cards become a balanced two-column reading grid. The
+     card itself remains a single semantic unit, so keyboard/touch order stays
+     the same as the source order. */
+  .yb-page { max-width: 1440px; padding-left: 72px; padding-right: 72px; }
+  .yb-page .home-suggest,
+  .yb-page .result-list,
+  .yb-page .surface,
+  .yb-page .member-card,
+  .yb-page .graph-head,
+  .yb-page .graph-stats,
+  .yb-page .graph-shell,
+  .yb-page .graph-note,
+  .yb-page .graph-selection,
+  .yb-page .ref-card,
+  .yb-page .pharma-card,
+  .yb-page .pharma-search,
+  .yb-page .pharma-volumes,
+  .yb-page .pharma-note,
+  .yb-page .pharma-text { max-width: 1180px; }
+  .yb-page .result-list > .result-row .result-card { height: 100%; box-sizing: border-box; }
+  .yb-page .filter-sheet { width: min(760px, calc(100% - 96px)); max-height: min(760px, 82vh); }
+  .yb-page .graph-canvas-box { height: min(70vh, 820px); }
+  .yb-page .graph-selection { margin-top: 20px; }
+  .yb-page .pharma-text { max-width: 980px; margin-left: auto; margin-right: auto; }
+}
+
+/* 宽屏分栏：折叠屏内屏与桌面端把导航/筛选放到侧栏，结果保持主阅读流。 */
+.home-layout,
+.search-layout {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-main-column,
+.home-side-column,
+.search-main-column,
+.search-side-column {
+  min-width: 0;
+}
+
+.wide-search-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.wide-search-kicker {
+  color: var(--yb-text-3);
+  font-size: 23rpx;
+  letter-spacing: 0.08em;
+}
+
+.wide-search-scope {
+  color: var(--yb-text);
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.wide-search-note {
+  color: var(--yb-text-2);
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.wide-filter-trigger {
+  width: 100%;
+  box-sizing: border-box;
+  justify-content: center;
+}
+
+@media (min-width: 820px) {
+  .home-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 34%);
+    align-items: start;
+    gap: 32px;
+    width: 100%;
+  }
+
+  .home-main-column .home-notice {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .home-side-column {
+    padding: 24rpx 28rpx 28rpx;
+    border: 1rpx solid var(--yb-border);
+    border-radius: 24rpx;
+    background: color-mix(in srgb, var(--yb-surface) 94%, transparent);
+    box-shadow: 0 8rpx 28rpx rgba(26, 45, 90, 0.07);
+  }
+
+  .home-side-column .home-suggest {
+    display: flex;
+    width: 100%;
+    margin-top: 0;
+    gap: 28rpx;
+  }
+
+  .search-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 300px);
+    align-items: start;
+    gap: 28px;
+    width: 100%;
+  }
+
+  .search-main-column {
+    min-width: 0;
+  }
+
+  .search-main-column > .filter-toolbar {
+    display: none;
+  }
+
+  .search-side-column {
+    display: block;
+    min-width: 0;
+    padding: 28rpx;
+    border: 1rpx solid var(--yb-border);
+    border-radius: 24rpx;
+    background: var(--yb-surface);
+    box-shadow: 0 8rpx 28rpx rgba(26, 45, 90, 0.07);
+  }
+}
+
+@media (max-width: 819px) {
+  .search-side-column {
+    display: none;
+  }
+}
+
+/* Desktop search workspace: results remain a single scan-friendly column;
+   the selected item is previewed in a stable, independently scrollable rail. */
+@media (min-width: 1024px) {
+  .search-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+    gap: 28px;
+    align-items: start;
+  }
+  .search-main-column .result-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .search-main-column .result-list > .result-row,
+  .search-main-column .result-list > .result-row .result-card {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .search-main-column .result-list > .result-row .result-card {
+    margin-bottom: 0;
+  }
+  .search-main-column .result-list > .result-row.is-selected .result-card {
+    border-color: var(--yb-primary);
+    box-shadow: 0 0 0 3px var(--yb-primary-soft);
+  }
+  .search-side-column {
+    position: sticky;
+    top: 20px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .wide-search-panel {
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--yb-border);
+  }
+  .wide-preview-panel {
+    margin-top: 20px;
+    padding-top: 4px;
+  }
+  .wide-preview-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .wide-preview-kicker {
+    color: var(--yb-text-3);
+    font-size: 12px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .wide-preview-title {
+    margin-top: 6px;
+    color: var(--yb-text);
+    font-size: 24px;
+    font-weight: 750;
+    line-height: 1.35;
+  }
+  .wide-preview-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--yb-border);
+    border-radius: 50%;
+    background: var(--yb-surface);
+    color: var(--yb-text-2);
+    font-size: 24px;
+    line-height: 1;
+  }
+  .wide-preview-close::after { border: 0; }
+  .wide-preview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-top: 12px;
+    color: var(--yb-text-3);
+    font-size: 13px;
+  }
+  .wide-preview-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--yb-border);
+    color: var(--yb-text-2);
+    font-size: 14px;
+    line-height: 1.65;
+  }
+  .wide-preview-label {
+    color: var(--yb-text-3);
+    font-size: 12px;
+    font-weight: 650;
+  }
+  .wide-preview-price {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 20px;
+    padding: 16px 0;
+    border-top: 1px solid var(--yb-border);
+    border-bottom: 1px solid var(--yb-border);
+    color: var(--yb-text-3);
+    font-size: 13px;
+  }
+  .wide-preview-price text:last-child {
+    color: var(--yb-now-strong);
+    font-size: 20px;
+    font-weight: 750;
+  }
+  .wide-preview-loading { padding: 28px 0 8px; }
+  .wide-preview-action { width: 100%; margin-top: 18px; }
+  .wide-preview-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 24px;
+    padding: 28px 4px 8px;
+    color: var(--yb-text-3);
+  }
+  .wide-preview-empty-mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--yb-chip-on-border);
+    border-radius: 14px;
+    color: var(--yb-primary);
+    font-size: 24px;
+  }
+  .wide-preview-empty-title { color: var(--yb-text); font-size: 16px; font-weight: 700; }
+  .wide-preview-empty-note { max-width: 30ch; font-size: 14px; line-height: 1.6; }
+}
+
+/*
+ * Wide layout system
+ *
+ * Phones stay a single reading stream. Foldable inner screens, tablets and
+ * desktop windows get a real two-column shell: the primary reading surface
+ * keeps a controlled measure while filters, context and secondary actions sit
+ * in a stable side rail. Pages opt into the shell with `wide-data-page` and
+ * only promote content that is genuinely secondary to the rail.
+ */
+@media (min-width: 1024px) {
+  .about-page,
+  .me-page,
+  .detail-page,
+  .agreement-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    align-items: start;
+    column-gap: 32px;
+    row-gap: 20px;
+  }
+
+  .about-page > view,
+  .me-page > view,
+  .detail-page > view,
+  .agreement-page > view { grid-column: 1 / -1; min-width: 0; }
+
+  .about-page > .about-overview,
+  .me-page > .member-card,
+  .me-page > .warn,
+  .detail-page > .drawer-block,
+  .agreement-page > .legal-section { grid-column: 1; }
+  .about-page > .about-privacy,
+  .about-page > .about-contact,
+  .me-page > .me-actions,
+  .me-page > .me-settings,
+  .me-page > .account-row,
+  .agreement-page > .agreement-title,
+  .agreement-page > .agreement-date,
+  .agreement-page > .reader-note,
+  .agreement-page > .contract-button,
+  .agreement-page > .withdraw-button,
+  .agreement-page > .return-button { grid-column: 2; }
+
+  .wide-data-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    align-items: start;
+    column-gap: 32px;
+    row-gap: 20px;
+  }
+
+  .wide-data-page > view { grid-column: 1 / -1; min-width: 0; }
+  .wide-data-page > .top-bar,
+  .wide-data-page > .local-api-badge,
+  .wide-data-page > .content-notice,
+  .wide-data-page > .site-foot { grid-column: 1 / -1; }
+
+  /* About / account: primary information stays readable; controls form a rail. */
+  .about-page .about-overview,
+  .me-page > .member-card,
+  .me-page > .warn { grid-column: 1; }
+  .about-page .about-privacy,
+  .about-page .about-contact,
+  .me-page > .me-actions,
+  .me-page > .me-settings,
+  .me-page > .account-row { grid-column: 2; }
+
+  /* Structured source pages: the document is the main column and navigation,
+     metadata or related records become the rail. */
+  .guide-page > .guide-main,
+  .spec-page > .spec-main,
+  .pharma-page > .pharma-browser,
+  .pharma-page > .pharma-document,
+  .label-page > .label-main,
+  .symptom-page > .search-row,
+  .symptom-page > .row,
+  .symptom-page > .result-count,
+  .symptom-page > .status { grid-column: 1; }
+
+  .guide-page > .guide-side,
+  .spec-page > .spec-actions,
+  .pharma-page > .pharma-title,
+  .pharma-page > .pharma-note,
+  .label-page > .label-tier,
+  .label-page > .label-hint,
+  .symptom-page > .symptom-note { grid-column: 2; }
+
+  /* Reference search: filters and scope selection stay visible beside the list. */
+  .ref-page > .ref-scopes,
+  .ref-page > .ref-search,
+  .ref-page > .ref-chips,
+  .ref-page > .ref-notice { grid-column: 2; }
+  .ref-page > .ref-count,
+  .ref-page > .ref-card { grid-column: 1; }
+
+  /* Knowledge graph: the canvas owns the main measure; selected-node details
+     remain visible in the side rail instead of appearing after a long canvas. */
+  .graph-page > .graph-shell { grid-column: 1; }
+  .graph-page > .graph-selection,
+  .graph-page > .graph-note { grid-column: 2; }
+  .graph-page > .graph-selection { position: sticky; top: 20px; }
+
+  /* Relations has a long list/graph and a compact interpretation panel. */
+  .rel-page > .rel-content { grid-column: 1; min-width: 0; }
+  .rel-page > .rel-content .rel-center,
+  .rel-page > .rel-content .rel-summary,
+  .rel-page > .rel-content > .ai-interpretation { max-width: 100%; }
+
+  /* Long text never stretches to the full desktop canvas. */
+  .agreement-page > .legal-section,
+  .detail-page > .drawer-block,
+  .pharma-page > .pharma-document,
+  .spec-page > .surface { max-width: 980px; }
+
+  .wide-data-page .site-foot { margin-top: 28px; }
+
+  .pharma-browser {
+    display: grid;
+    grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+    align-items: start;
+    gap: 18px 28px;
+  }
+  .pharma-browser > .pharma-search,
+  .pharma-browser > .pharma-volumes,
+  .pharma-browser > picker,
+  .pharma-browser > .pharma-note { grid-column: 1; }
+  .pharma-browser > .pharma-card,
+  .pharma-browser > .pharma-error,
+  .pharma-browser > button { grid-column: 2; }
+
+  .login-page > .login-main { grid-column: 1; }
+  .login-main { display: grid; grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1fr); align-items: start; gap: 28px; }
+  .login-main .login-hero { grid-column: 1; position: sticky; top: 20px; }
+  .login-main .login-form { grid-column: 2; }
+
+  .detail-page > .drawer-block { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; gap: 20px 28px; }
+  .detail-page > .drawer-block > .drawer-head { grid-column: 1; min-width: 0; }
+  .detail-page > .drawer-block > .surface { grid-column: 2; min-width: 0; }
+}
+
+@media (min-width: 1440px) {
+  .wide-data-page { grid-template-columns: minmax(0, 1fr) 380px; column-gap: 40px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .yb-page .yb-btn, .yb-page .chip, .yb-page .entry, .yb-page .result-card,
+  .yb-page .back-home, .yb-page .site-link, .yb-page .scope-tab,
+  .yb-page .filter-trigger, .yb-page .filter-option, .yb-page .graph-tool,
+  .yb-page .rel-hit, .yb-page .ref-card { cursor: pointer; }
+}
+
 
 .hero-copy {
   display: flex;
@@ -214,7 +710,7 @@ page.theme-dark,
   display: inline-flex;
   align-items: center;
   gap: 12rpx;
-  min-height: 64rpx;
+  min-height: 44px;
   padding: 0 26rpx 0 22rpx;
   border: 1rpx solid var(--yb-chip-border);
   border-radius: 999rpx;
@@ -308,21 +804,20 @@ page.theme-dark,
 
 .search-clear {
   flex: none;
-  width: 64rpx;
-  height: 64rpx;
+  width: 44px;
+  height: 44px;
   border: 0;
   border-radius: 50%;
   background: var(--yb-clear-bg);
   color: var(--yb-text-3);
   font-size: 40rpx;
-  line-height: 64rpx;
+  line-height: 44px;
   text-align: center;
   transition: transform 0.16s ease, opacity 0.16s ease, background 0.16s ease;
 }
 
 .search-clear.is-hidden {
-  visibility: hidden;
-  pointer-events: none;
+  display: none;
 }
 
 .chips {
@@ -339,7 +834,9 @@ page.theme-dark,
 .chip {
   display: inline-flex;
   align-items: center;
-  min-height: 72rpx;
+  box-sizing: border-box;
+  min-height: 44px;
+  max-width: 100%;
   padding: 12rpx 28rpx;
   border: 1rpx solid var(--yb-chip-border);
   border-radius: 999rpx;
@@ -371,9 +868,10 @@ page.theme-dark,
 }
 
 .chip-x {
-  width: 56rpx;
-  height: 56rpx;
-  line-height: 56rpx;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
   text-align: center;
   color: var(--yb-chip-x);
   font-size: 32rpx;
@@ -418,6 +916,9 @@ page.theme-dark,
 }
 
 .history-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--yb-primary);
   font-size: 26rpx;
   font-weight: 650;
@@ -662,6 +1163,7 @@ page.theme-dark,
 }
 
 .result-cta {
+  box-sizing: border-box;
   width: 100%;
   min-height: 88rpx;
   padding: 20rpx 28rpx;
@@ -918,16 +1420,19 @@ page.theme-dark,
 }
 
 .yb-btn {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 88rpx;
-  padding: 0 32rpx;
+  min-height: 44px;
+  padding: 12rpx 32rpx;
   border-radius: 999rpx;
   background: var(--yb-btn);
   color: var(--yb-btn-fg);
   font-size: 30rpx;
   font-weight: 650;
+  line-height: 1.5;
+  white-space: normal;
   transition: transform 0.16s ease, opacity 0.16s ease, background 0.18s ease;
 }
 
@@ -949,9 +1454,15 @@ page.theme-dark,
 }
 
 .level-switch .opt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
   flex: 1;
-  min-height: 64rpx;
-  line-height: 64rpx;
+  min-height: 44px;
+  padding: 8rpx;
+  line-height: 1.5;
   text-align: center;
   border-radius: 999rpx;
   color: var(--yb-text-2);
@@ -972,27 +1483,46 @@ page.theme-dark,
 }
 
 .site-foot {
-  margin-top: 12rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 40rpx;
+  padding-top: 28rpx;
+  border-top: 1rpx solid var(--yb-border);
   color: var(--yb-text-3);
-  font-size: 24rpx;
-  line-height: 1.6;
+  font-size: 22rpx;
+  line-height: 1.7;
   text-align: center;
 }
 
-/* 页脚的反馈入口：以前是一行 24rpx 的小字，点上去只有字那么一小条，像没反应。
-   现在按其它胶囊的样子做，可点面积够大；文案用 contact.action，自带微信号。 */
+/* 反馈入口：整颗胶囊可点，微信号单独一枚浅色标签，复制失败时也能照着读。 */
 .site-link {
   display: inline-flex;
   align-items: center;
-  min-height: 64rpx;
-  margin-top: 16rpx;
-  padding: 0 28rpx;
+  gap: 12rpx;
+  min-height: 44px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 20rpx;
+  padding: 0 16rpx 0 28rpx;
   border: 1rpx solid var(--yb-chip-border);
   border-radius: 999rpx;
   background: var(--yb-surface);
-  color: var(--yb-primary);
+  color: var(--yb-text-2);
+  font-size: 24rpx;
   font-weight: 600;
   transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+
+.site-link-id {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--yb-primary-soft);
+  color: var(--yb-primary);
+  font-size: 22rpx;
+  letter-spacing: 0.04em;
 }
 
 .site-link.is-press {
@@ -1328,14 +1858,14 @@ page.theme-dark,
   animation: yb-pop 0.5s cubic-bezier(0.22, 0.8, 0.3, 1) both;
 }
 
-/* 载入进度条。带真实百分比时亮条按宽度长（transition 兜住跳变），拿不到总量的
-   分片请求走 .is-sweep 来回扫。两条都用同一个 yb-sweep 节奏，和 yb-in 一致。 */
+/* 载入进度条。带真实百分比时整条按宽度长（transition 兜住跳变），拿不到总量的
+   分片请求走 .is-sweep：亮段在槽里匀速往返，不闪不跳。 */
 @keyframes yb-sweep {
   0% {
     transform: translateX(-100%);
   }
   100% {
-    transform: translateX(300%);
+    transform: translateX(400%);
   }
 }
 
@@ -1348,26 +1878,26 @@ page.theme-dark,
 }
 
 .load-track {
-  height: 6rpx;
+  height: 10rpx;
   border-radius: 999rpx;
   background: var(--yb-level-track);
   overflow: hidden;
 }
 
 .load-bar.is-inline .load-track {
-  height: 4rpx;
+  height: 8rpx;
 }
 
 .load-fill {
   height: 100%;
   border-radius: 999rpx;
-  background: linear-gradient(90deg, var(--yb-primary), #6f9bff);
-  transition: width 0.28s cubic-bezier(0.22, 0.8, 0.3, 1);
+  background: var(--yb-primary);
+  transition: width 0.45s cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
 .load-fill.is-sweep {
-  width: 34%;
-  animation: yb-sweep 1.1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  width: 22%;
+  animation: yb-sweep 1.6s ease-in-out infinite alternate;
 }
 
 .is-press {
@@ -1384,6 +1914,17 @@ page.theme-dark,
 .result-cta.is-press {
   transform: scale(0.98);
   opacity: 0.88;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yb-in, .hero-logo, .member-logo, .result-row, .is-press,
+  .yb-btn, .chip, .search-box, .back-home, .site-link,
+  .search-clear, .scope-tab, .result-cta, .history-more,
+  .level-option, .member-card, .member-bar .fill, .history-item, .entry,
+  .guide-row, .graph-search-result, .graph-truncation-mark, .graph-related-row {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .result-list > .result-row {
@@ -1405,6 +1946,34 @@ page.theme-dark,
 
 .result-list > .result-row:nth-child(n + 9) {
   animation: none;
+}
+
+/* Desktop type scale: rpx is intentionally compact on phones, but it
+   becomes oversized on wide H5 canvases. Keep the result stream and preview
+   rail on one readable 16/14/12px scale. */
+@media (min-width: 1024px) {
+  .search-main-column .result-card {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .search-main-column .result-name,
+  .search-main-column .result-name.fit-1 { font-size: 24px; line-height: 1.35; }
+  .search-main-column .result-name.fit-2 { font-size: 21px; line-height: 1.4; }
+  .search-main-column .result-name.fit-3 { font-size: 18px; line-height: 1.45; }
+  .search-main-column .result-meta,
+  .search-main-column .result-note,
+  .search-main-column .price-live text.label,
+  .search-main-column .price-future text.label,
+  .search-main-column .price-dead text.label { font-size: 14px; }
+  .search-main-column .result-cta { min-height: 48px; padding: 12px 24px; font-size: 16px; line-height: 1.5; }
+  .search-main-column .status-strip { padding: 10px 24px; font-size: 14px; }
+  .search-main-column .result-summary { font-size: 16px; line-height: 1.5; }
+  .search-side-column { font-size: 16px; line-height: 1.5; }
+  .wide-search-kicker { font-size: 12px; }
+  .wide-search-scope { font-size: 22px; line-height: 1.35; }
+  .wide-search-note { font-size: 14px; }
+  .wide-preview-title { font-size: 24px; }
+  .wide-preview-action { font-size: 16px; line-height: 1.5; }
 }
 
 .result-list > .result-row:nth-child(2) { animation-delay: 0.03s; }

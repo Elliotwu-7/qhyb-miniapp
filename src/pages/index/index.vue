@@ -1,35 +1,42 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
-import { onHide, onLoad, onReachBottom, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { onHide, onLoad, onReachBottom, onShareAppMessage, onShareTimeline, onShow, onUnload } from '@dcloudio/uni-app'
 import ResultCard from '../../components/ResultCard.vue'
+import DrugLabelCard from '../../components/DrugLabelCard.vue'
+import { createLabelSearch } from '../../lib/label-search'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import SiteFoot from '../../components/SiteFoot.vue'
 import ContentNotice from '../../components/ContentNotice.vue'
 import LoadingBar from '../../components/LoadingBar.vue'
 import SearchTermsNotice from '../../components/SearchTermsNotice.vue'
 import { loadSearchTerms } from '../../lib/search-terms'
 import { useContentTranslation } from '../../lib/content'
-import { copyFeedbackWeChat } from '../../lib/contact'
 import { failMessage } from '../../lib/fail'
 import { clearHistory, loadHistory, pushHistory, removeHistory, type HistoryEntry } from '../../lib/history'
 import { categoryLabel, drugKindText, hcKindText, localeClass, t } from '../../lib/i18n'
-import { buildHopIndex, prefetchDetail } from '../../lib/data'
+import { buildHopIndex, fetchItemDetail, prefetchDetail } from '../../lib/data'
 import { levelLabel } from '../../lib/price'
 import { resolveCurrentHits, searchDirectory, type SearchScope, type DrugFilter, type ConsumableFilter } from '../../lib/search'
 import { enableShare, shareQuery } from '../../lib/share'
 import { isCurrentlyChargeable } from '../../lib/status'
-import { mpCatalogSearch, mpNhcSpec, mpPharmacopoeia, type CatalogSearchCounts, type MpProfile, type NhcSpecHit, type PharmacopoeiaHit, type QuotaInfo } from '../../lib/api'
+import { mpCatalogSearch, mpNhcSpec, mpPharmacopoeia, type CatalogSearchCounts, type NhcSpecHit, type PharmacopoeiaHit, type QuotaInfo } from '../../lib/api'
 import { specAsSearchItem } from '../../lib/nhcSpec'
-import { applyProfile, consumeQuery, hospitalLevel, quota, registered, restoreSession, sessionBusy } from '../../lib/session'
-import { catalogReady, metaReady } from '../../lib/store'
+import { applyProfile, consumeQuery, hospitalLevel, profile, registered, restoreSession, sessionBusy } from '../../lib/session'
+import { catalogReady, metaReady, refreshCatalogStatuses } from '../../lib/store'
 import { catalogBar } from '../../lib/progress'
 import { routeValue } from '../../lib/route'
+import { takeHomeScope } from '../../lib/nav'
 import { applyChrome, themeMode } from '../../lib/theme'
 import { DRUG_KIND_LABEL, isConsumable, isDrug, isSpec, type DrugKind, type CatalogEdge, type CatalogMeta, type SearchItem } from '../../lib/types'
 
 const q = ref('')
 const tibetanQuery = computed(() => /[\u0f00-\u0fff]/.test(q.value))
-onShow(() => { void loadSearchTerms() })
-const { ct } = useContentTranslation(true)
+onShow(() => {
+  void loadSearchTerms()
+  const nextScope = takeHomeScope()
+  if (nextScope) { backHome(); setScope(nextScope) }
+})
+const { ct, ctSoft } = useContentTranslation(true)
 const committed = ref('')
 const focused = ref(false)
 const status = ref('current')
@@ -58,9 +65,28 @@ const error = ref('')
 const warnings = ref<string[]>([])
 const catalogBusy = ref(false)
 const searching = ref(false)
+const wideViewport = ref(false)
+function updateWideViewport() {
+  try {
+    wideViewport.value = Math.max(
+      Number(typeof uni.getSystemInfoSync === 'function' ? uni.getSystemInfoSync().windowWidth : 0) || 0,
+      Number(typeof window !== 'undefined' ? window.innerWidth : 0) || 0,
+    ) >= 1024
+  } catch {
+    wideViewport.value = typeof window !== 'undefined' && Number(window.innerWidth) >= 1024
+  }
+}
+const selectedItem = shallowRef<SearchItem | null>(null)
+const selectedDetail = shallowRef<Awaited<ReturnType<typeof fetchItemDetail>> | null>(null)
+const selectedLoading = ref(false)
+let selectedRequest = 0
 let searchVersion = 0
 const pageSize = 40
 const shown = ref(pageSize)
+const labelSearch=createLabelSearch()
+const labelHits=labelSearch.rows;const labelTotal=labelSearch.total;const labelPending=labelSearch.pending;const labelFailed=labelSearch.failed
+const labelsAllowed=computed(()=>Boolean(committed.value) && (scope.value==='all' || scope.value==='drug') && cat1.value==='全部' && drugFilter.value==='all')
+watch([committed,labelsAllowed],()=>{void labelSearch.refresh(labelsAllowed.value ? committed.value : '')})
 
 const onHome = computed(
   () => scope.value === 'all' && !browsing.value,
@@ -124,7 +150,9 @@ const remoteRows = ref<SearchItem[]>([])
 const remoteTotal = ref(0)
 const remoteCounts = ref<CatalogSearchCounts>({ service: 0, drug: 0, consumable: 0 })
 const remotePending = ref(false)
+const remoteError = ref('')
 let remoteVersion = 0
+let remotePageVersion: number | null = null
 /** remoteRows 是哪一次检索的结果，翻页必须拿它再要，不能用后来改掉的筛选。 */
 let remoteKey = ''
 /**
@@ -147,10 +175,12 @@ function remoteParams() {
 
 async function refreshRemote() {
   const version = ++remoteVersion
+  remotePageVersion = null
   const params = remoteParams()
   const key = JSON.stringify(params)
   remoteKey = key
-  if (items.value.length || !params.q || scope.value === 'spec') {
+  remoteError.value = ''
+  if ((items.value.length && hits.value.length) || !params.q || scope.value === 'spec') {
     remotePending.value = false
     return
   }
@@ -164,12 +194,19 @@ async function refreshRemote() {
     remotePending.value = false
     return
   }
+  // 这一组条件还没要过。先把上一组的结果清掉再去要：不清的话，新结果回来之前
+  // 屏幕上一直挂着上一次的列表，看起来像搜了新词却给出旧词的结果。
+  remoteRows.value = []
+  remoteTotal.value = 0
   remotePending.value = true
   let data: Awaited<ReturnType<typeof mpCatalogSearch>> | null = null
   try {
     data = await mpCatalogSearch({ ...params, offset: 0, limit: pageSize })
   } catch {
-    if (version === remoteVersion) remotePending.value = false
+    if (version === remoteVersion) {
+      remotePending.value = false
+      remoteError.value = t('home.searchFail')
+    }
     return
   }
   // 这一页在飞的时候换了词或筛选，丢掉它，别把上一次的结果画到新条件上。
@@ -178,13 +215,15 @@ async function refreshRemote() {
   remoteTotal.value = data.total || 0
   remoteCounts.value = data.counts || remoteCounts.value
   remotePending.value = false
+  remoteError.value = ''
   remoteCache.set(key, { total: remoteTotal.value, counts: remoteCounts.value, items: remoteRows.value })
 }
 
 /** 目录还在下载时的「加载更多」：带 offset 再要一页，接到已有结果后面。 */
 async function loadMoreRemote() {
-  if (items.value.length || !committed.value || scope.value === 'spec' || remoteRows.value.length >= remoteTotal.value) return
+  if (remotePageVersion === remoteVersion || remotePending.value || (items.value.length && hits.value.length) || !committed.value || scope.value === 'spec' || remoteRows.value.length >= remoteTotal.value) return
   const version = remoteVersion
+  remotePageVersion = version
   const key = remoteKey
   const offset = remoteRows.value.length
   let data: Awaited<ReturnType<typeof mpCatalogSearch>> | null = null
@@ -192,12 +231,18 @@ async function loadMoreRemote() {
     data = await mpCatalogSearch({ ...remoteParams(), offset, limit: pageSize })
   } catch {
     return
+  } finally {
+    if (remotePageVersion === version) remotePageVersion = null
   }
   if (version !== remoteVersion || key !== remoteKey) return
   const more = data.items || []
   // 按 id 去重：服务端还没跟上 offset 时会把第一页再发一遍，直接接上去就成了重复条目。
   const seen = new Set(remoteRows.value.map((row) => row.id))
-  const fresh = more.filter((row) => row.id && !seen.has(row.id))
+  const fresh = more.filter((row) => {
+    if (!row.id || seen.has(row.id)) return false
+    seen.add(row.id)
+    return true
+  })
   if (fresh.length) {
     remoteRows.value = remoteRows.value.concat(fresh)
     remoteTotal.value = data.total || remoteTotal.value
@@ -210,9 +255,12 @@ async function loadMoreRemote() {
 
 const nhcHits = ref<NhcSpecHit[]>([])
 const nhcTotal = ref(0)
+const nhcPending = ref(false)
+const nhcFailed = ref(false)
 /** nhcHits 是哪一次关键词的结果，翻页时必须拿它去要下一页，不能用后来改掉的 q。 */
 let nhcQuery = ''
 let nhcVersion = 0
+let nhcPageVersion: number | null = null
 /**
  * 同一个词的规范结果只向服务端要一次。规范检索要扫整本规范库，而结果跟着字走：
  * 打字、删回去、点历史词都会对同一个词再要一遍。规范库这一轮会话不会变，
@@ -263,11 +311,14 @@ async function refreshPharmacopoeia(rows: SearchItem[]) {
 
 async function refreshNhc(query: string) {
   const version = ++nhcVersion
+  nhcPageVersion = null
   const text = query.trim()
   // 声明摊在函数体一层：块里的 const 被压缩器改成短名后，微信降级 ES5 时
   // 提升成 var，可能顶掉参数（见 README）。
   let data: Awaited<ReturnType<typeof mpNhcSpec>> | null = null
   nhcQuery = text
+  nhcPending.value = false
+  nhcFailed.value = false
   if (text.length < 2) {
     nhcHits.value = []
     nhcTotal.value = 0
@@ -282,6 +333,9 @@ async function refreshNhc(query: string) {
     if (cached.items.length) replaySpec()
     return
   }
+  nhcHits.value = []
+  nhcTotal.value = 0
+  nhcPending.value = true
   try {
     data = await mpNhcSpec(text)
     if (version === nhcVersion) {
@@ -292,9 +346,12 @@ async function refreshNhc(query: string) {
     }
   } catch {
     if (version === nhcVersion) {
+      nhcFailed.value = true
       nhcHits.value = []
       nhcTotal.value = 0
     }
+  } finally {
+    if (version === nhcVersion) nhcPending.value = false
   }
 }
 
@@ -304,21 +361,32 @@ async function refreshNhc(query: string) {
  * 之前这里没有翻页，命中一百多条的词也只看得见前 30 条，条数还照着 30 显示。
  */
 async function loadMoreNhc() {
-  if (nhcQuery.length < 2 || nhcHits.value.length >= nhcTotal.value) return
+  if (nhcPending.value || nhcPageVersion === nhcVersion || nhcQuery.length < 2 || nhcHits.value.length >= nhcTotal.value) return
   const version = nhcVersion
+  nhcPageVersion = version
+  nhcPending.value = true
+  nhcFailed.value = false
   const offset = nhcHits.value.length
   let data: Awaited<ReturnType<typeof mpNhcSpec>> | null = null
   try {
     data = await mpNhcSpec(nhcQuery, offset)
   } catch {
+    if (version === nhcVersion) nhcFailed.value = true
     return
+  } finally {
+    if (nhcPageVersion === version) nhcPageVersion = null
+    if (version === nhcVersion) nhcPending.value = false
   }
   // 这一页在飞的时候换了关键词，就丢掉它，别把上一个词的结果接到新词后面。
   if (version !== nhcVersion) return
   const more = data.items || []
   // 按编号去重：服务端还没跟上 offset 时会把第一页再发一遍，直接接上去就成了重复条目。
   const seen = new Set(nhcHits.value.map((row) => row.code))
-  const fresh = more.filter((row) => row.code && !seen.has(row.code))
+  const fresh = more.filter((row) => {
+    if (!row.code || seen.has(row.code)) return false
+    seen.add(row.code)
+    return true
+  })
   if (fresh.length) {
     nhcHits.value = nhcHits.value.concat(fresh)
     nhcTotal.value = data.total || nhcTotal.value
@@ -346,7 +414,13 @@ const hits = computed(() => {
 
 /** 本地目录还没到、手上又有关键词时，用服务端那一页顶上，免得干等整本目录下完。
  *  目录一到，remoteWanted 变 false，hits 接管，两边是同一套打分，顺序不会变。 */
-const remoteActive = computed(() => !items.value.length && Boolean(committed.value) && scope.value !== 'spec' && (remoteRows.value.length > 0 || remotePending.value))
+const remoteActive = computed(() => {
+  if (!committed.value || scope.value === 'spec') return false
+  // Keep the server result visible while the full local index is still loading.
+  // If local indexing finishes without a hit, retain the server result as the
+  // fallback instead of replacing it with an empty screen.
+  return Boolean(remotePending.value || remoteRows.value.length) && (!items.value.length || !hits.value.length)
+})
 const pageRows = computed(() => (remoteActive.value ? remoteRows.value : hits.value.slice(0, shown.value)))
 /**
  * 技术规范这一档：命中的是规范本身（线上规范库），不是本地目录里的收费项目。
@@ -367,6 +441,7 @@ watch(pageRows, (rows) => {
 })
 const listHasMore = computed(() => {
   if (specActive.value) return nhcHits.value.length < nhcTotal.value
+  if (labelsAllowed.value && labelHits.value.length<labelTotal.value) return true
   if (remoteActive.value) return remoteRows.value.length < remoteTotal.value
   return shown.value < hits.value.length
 })
@@ -443,17 +518,9 @@ function ensureCatalog(force = false) {
 
 /** 一次新的查询替换了当前这一屏：回到页面顶部，别停在上一次滚到的位置。 */
 function scrollResultsTop() {
-  uni.pageScrollTo({ scrollTop: 0, duration: 0 })
-}
-
-/** 次数用尽就拦住。服务端才是准的（consumeQuery 被拒时会带回来），
- *  这里只是让结果别先画出来。还没取到配额（null）时不拦，交给服务端判。 */
-function quotaExhausted() {
-  return Boolean(quota.value && quota.value.remaining <= 0)
-}
-
-function tellQuotaEmpty() {
-  uni.showToast({ title: t('home.quotaEmpty'), icon: 'none' })
+  void nextTick(() => {
+    uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+  })
 }
 
 async function commitSearch(text: string) {
@@ -465,6 +532,7 @@ async function commitSearch(text: string) {
     committed.value = ''
     browsing.value = true
     shown.value = pageSize
+    clearSearchRequests()
     ensureCatalog()
     return
   }
@@ -482,9 +550,12 @@ async function commitSearch(text: string) {
   if (registered.value) {
     void consumeQuery(next).catch((err) => {
       if (version !== searchVersion) return
-      // 次数用尽时服务端把最新配额一起退回来，写进会话后本地的拦截才跟得上。
+      // 是否允许查询只由后台决定；本地不根据余额拦截。
       const denied = err as { quota?: QuotaInfo }
-      if (denied.quota) applyProfile({ quota: denied.quota } as MpProfile)
+      // Error responses carry only the refreshed quota. Merge it into the
+      // current account instead of replacing the whole profile (which used to
+      // make loggedIn/registered false and send users back to registration).
+      if (denied.quota && profile.value) applyProfile({ ...profile.value, quota: denied.quota })
       uni.showToast({ title: failMessage(err, t('home.searchFail')), icon: 'none' })
     })
   }
@@ -505,10 +576,6 @@ async function requestSearch(text: string) {
   if (!registered.value) {
     uni.showToast({ title: t('home.loginRequired'), icon: 'none' })
     goLogin()
-    return
-  }
-  if (quotaExhausted()) {
-    tellQuotaEmpty()
     return
   }
   commitSearch(text)
@@ -540,9 +607,6 @@ function applySharedQuery(text: string) {
   if (registered.value) void consumeQuery(next).catch(() => undefined)
 }
 
-function openWeChat() {
-  copyFeedbackWeChat(t('contact.copied'), t('common.feedback'))
-}
 
 /** 搜索结果页回首页：把五栏、筛选、关键词、规范那一段都放回默认，首页 hero 才会回来。 */
 function backHome() {
@@ -557,9 +621,7 @@ function backHome() {
   consumableFilter.value = 'all'
   browsing.value = false
   shown.value = pageSize
-  nhcVersion += 1
-  nhcHits.value = []
-  nhcTotal.value = 0
+  clearSearchRequests()
   nhcCache.clear()
   ensureCatalog()
 }
@@ -572,7 +634,7 @@ function onClear() {
   shown.value = pageSize
   if (scope.value === 'all') browsing.value = false
   // 还没到点的预览作废，免得清掉之后又被它填回来。
-  clearTimeout(previewTimer)
+  clearSearchRequests()
 }
 
 function browseCatalog() {
@@ -587,6 +649,7 @@ function browseCatalog() {
   cat1.value = '全部'
   browsing.value = true
   shown.value = pageSize
+  clearSearchRequests()
   ensureCatalog()
 }
 
@@ -672,9 +735,32 @@ function openSpec(code: string) {
 
 /** 规范卡和目录卡在同一个列表里渲染，进哪个页面按条目的性质分发。 */
 function openCard(item: SearchItem) {
-  if (isSpec(item)) openSpec(item.code)
-  else openDetail(item)
+  if (!wideViewport.value) {
+    if (isSpec(item)) openSpec(item.code)
+    else openDetail(item)
+    return
+  }
+  selectedItem.value = item
+  selectedDetail.value = null
+  if (isSpec(item)) return
+  const request = ++selectedRequest
+  selectedLoading.value = true
+  const loader = isConsumable(item) ? fetchItemDetail(item.id) : fetchItemDetail(item.id)
+  loader.then((detail) => {
+    if (request === selectedRequest && selectedItem.value?.id === item.id) selectedDetail.value = detail
+  }).catch(() => undefined).finally(() => {
+    if (request === selectedRequest) selectedLoading.value = false
+  })
 }
+function openSelectedDetail() {
+  if (selectedItem.value) openDetail(selectedItem.value)
+}
+function clearSelected() {
+  selectedRequest += 1
+  selectedItem.value = null
+  selectedDetail.value = null
+}
+function openLabelProduct(id:string) {uni.navigateTo({url:`/pages/label/label?product=${id}`})}
 
 // 按 id 预先算好 hop 并存起来。直接在模板里调 relatedOf 每次渲染都会返回新数组，
 // 微信小程序会把整个结果列表当成变了、每敲一个字就重发一遍 —— 输入卡顿的根源。
@@ -696,6 +782,7 @@ function jumpTo(id: string) {
 }
 
 function loadMore() {
+  if (labelsAllowed.value) void labelSearch.more()
   if (specActive.value) {
     void loadMoreNhc()
     return
@@ -755,9 +842,6 @@ function schedulePreview() {
 function applyPreview() {
   if (!registered.value) return
   const next = q.value.trim()
-  // 次数用尽时不再跟着字出结果：预览不记账，不挡的话配额为零也能一直查。
-  // 输入框本身不动，把字删光仍然收起结果。
-  if (next && quotaExhausted()) return
   if (committed.value === next && (next || browsing.value)) return
   committed.value = next
   browsing.value = Boolean(next) || scope.value !== 'all'
@@ -766,17 +850,53 @@ function applyPreview() {
     scrollResultsTop()
     void refreshRemote()
     void refreshNhc(next)
+  } else {
+    clearSearchRequests()
   }
+}
+
+/** 清空、回首页和页面卸载后，旧请求及延迟预览都不能再恢复结果。 */
+function clearSearchRequests() {
+  labelSearch.clear()
+  clearTimeout(previewTimer)
+  remoteVersion += 1
+  remotePageVersion = null
+  remoteRows.value = []
+  remoteTotal.value = 0
+  remoteCounts.value = { service: 0, drug: 0, consumable: 0 }
+  remotePending.value = false
+  remoteError.value = ''
+  remoteKey = ''
+  nhcVersion += 1
+  nhcPending.value = false
+  nhcFailed.value = false
+  nhcPageVersion = null
+  nhcQuery = ''
+  nhcHits.value = []
+  nhcTotal.value = 0
+}
+
+function retrySearch() {
+  ensureCatalog(true)
+  void refreshRemote()
 }
 
 onShow(() => {
   applyChrome()
+  refreshCatalogStatuses()
 })
 onHide(closeFilters)
+onUnload(() => {
+  clearSearchRequests()
+  pharmaVersion += 1
+  clearTimeout(listFreshTimer)
+  clearTimeout(specFreshTimer)
+})
 
 onLoad((query) => {
   applyChrome()
   enableShare()
+  updateWideViewport()
   // 分享链接带 ?q= 进来：先把查询填上再等目录，别让用户对着空首页等。
   applySharedQuery(routeValue(query?.q))
   // 关联浏览的「按类型找」带 ?scope=drug|service 进来，落到对应的范围页。
@@ -809,7 +929,8 @@ onShareTimeline(() => ({
   <page-meta :page-style="filterOpen ? 'overflow: hidden;' : ''" />
   <view class="yb-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <LocalApiBadge />
-    <view v-if="!registered && !sessionBusy" class="home-notice">
+    <!-- 搜索结果页保持结果优先；未登录提示只放在首页，避免把结果推到首屏下方。 -->
+    <view v-if="onHome && !registered && !sessionBusy" class="home-notice">
       {{ t('home.loginRequired') }}
       <button class="yb-btn is-ghost" @click="goLogin">{{ t('me.freeLogin') }}</button>
     </view>
@@ -856,15 +977,22 @@ onShareTimeline(() => ({
     <SearchTermsNotice :query="q" />
     <view class="scope-tabs">
       <view v-for="option in scopes" :key="option" class="scope-tab"
+        role="button" :aria-label="t(scopeKeys[option])" :aria-pressed="scope === option"
         :class="{ 'is-on': scope === option }" hover-class="is-press" :hover-stay-time="80"
-        @click="setScope(option)">{{ t(scopeKeys[option]) }}</view>
+        @click="setScope(option)">{{ t(localeClass === 'lang-en' ? 'search.tab.' + option : scopeKeys[option]) }}</view>
     </view>
 
     <view v-if="onHome" class="yb-in yb-in-2">
-      <view v-if="homeNotice" class="home-notice">{{ homeNotice }}</view>
-      <view v-if="error" class="home-notice">{{ error }}<button class="yb-btn is-ghost" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
-      <view v-else-if="warnings.length" class="home-notice">{{ t('audit.partialCatalog') }}<button class="yb-btn is-ghost" :disabled="catalogBusy" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
-      <view class="home-suggest">
+      <view class="home-layout">
+        <view class="home-main-column">
+          <view v-if="homeNotice" class="home-notice">{{ homeNotice }}</view>
+          <view v-if="error" class="home-notice">{{ error }}<button class="yb-btn is-ghost" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
+          <view v-else-if="warnings.length" class="home-notice">{{ t('audit.partialCatalog') }}<button class="yb-btn is-ghost" :disabled="catalogBusy" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
+          <view v-if="heroMeta && !loading" class="hero-meta home-hero-meta">{{ heroMeta }}</view>
+          <LoadingBar v-if="loading && !error" :percent="catalogBar" :label="t('home.loadingCatalog')" />
+        </view>
+        <view class="home-side-column">
+          <view class="home-suggest">
         <view v-if="history.length" class="home-block">
           <view class="home-block-head">
             <text class="h">{{ t('home.history') }}</text>
@@ -872,7 +1000,7 @@ onShareTimeline(() => ({
           </view>
           <view class="chips chips-left">
             <view v-for="row in history" :key="row.q" class="chip chip-history" hover-class="is-press" :hover-stay-time="80">
-              <text class="chip-text" @click="requestSearch(row.q)">{{ ct(row.q) }}</text>
+              <text class="chip-text" @click="requestSearch(row.q)">{{ ctSoft(row.q) }}</text>
               <text class="chip-x" hover-class="is-press" :hover-stay-time="80" @click="dropHistory(row.q)">×</text>
             </view>
           </view>
@@ -883,7 +1011,7 @@ onShareTimeline(() => ({
           </view>
           <view class="chips chips-left">
             <view v-for="row in hotItems" :key="row.q" class="chip" hover-class="is-press" :hover-stay-time="80" @click="requestSearch(row.q)">
-              {{ ct(row.q) }}<text v-if="row.hint" class="chip-hint">{{ localizedHint(row.hint) }}</text>
+              {{ ctSoft(row.q) }}<text v-if="row.hint" class="chip-hint">{{ localizedHint(row.hint) }}</text>
             </view>
           </view>
         </view>
@@ -901,8 +1029,8 @@ onShareTimeline(() => ({
               <text class="entry-arrow">›</text>
             </view>
             <view class="entry" hover-class="is-press" :hover-stay-time="80" @click="openSymptom">
-              <text class="entry-title">症状查检验</text>
-              <text class="entry-sub">按症状找可能相关的检验项目（仅供参考）</text>
+              <text class="entry-title">{{ t('kg.title') }}</text>
+              <text class="entry-sub">{{ t('kg.subtitle') }}</text>
               <text class="entry-arrow">›</text>
             </view>
             <view class="entry" hover-class="is-press" :hover-stay-time="80" @click="openRef">
@@ -913,21 +1041,18 @@ onShareTimeline(() => ({
             <view class="entry" hover-class="is-press" :hover-stay-time="80" @click="openRelations">
               <text class="entry-title">{{ t('nav.relations') }}</text>
               <text class="entry-arrow">›</text>
-            </view>
-          </view>
+        </view>
         </view>
       </view>
-      <view v-if="heroMeta" class="hero-meta">{{ heroMeta }}</view>
-      <LoadingBar v-if="loading && !error" :percent="catalogBar" />
-      <view class="site-foot">
-        <view>{{ t('common.disclaimerShort') }}</view>
-        <view>{{ t('common.powered') }}</view>
-        <!-- 文案里自带微信号（contact.action 三个语言都带），复制失败时也还能照着输 -->
-        <view class="site-link" hover-class="is-press" :hover-stay-time="80" @click="openWeChat">{{ t('contact.action') }}</view>
+        </view>
       </view>
-    </view>
+      </view>
+      </view>
+      <SiteFoot v-if="onHome" />
 
-    <view v-else>
+    <view v-if="!onHome">
+      <view class="search-layout">
+        <view class="search-main-column">
       <ContentNotice />
       <view v-if="warnings.length && !error" class="home-notice">{{ t('audit.partialCatalog') }}<button class="yb-btn is-ghost" :disabled="catalogBusy" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
       <view v-if="scope === 'all' || scope === 'service'" class="level-hint muted">{{ t('home.priceHint', { level: levelLabel(hospitalLevel) }) }}</view>
@@ -937,19 +1062,20 @@ onShareTimeline(() => ({
           {{ t('search.filters') }}<text v-if="filterCount" class="filter-count">{{ filterCount }}</text><text class="filter-arrow">⌄</text>
         </button>
       </view>
-      <view v-if="loading && !remoteRows.length" class="muted pad">
-        {{ t('home.loadingCatalog') }}
-        <LoadingBar :percent="catalogBar" />
+      <LoadingBar v-if="specActive && nhcPending" :label="t('guide.loading')" />
+      <view v-if="specActive && nhcFailed" class="home-notice spec-search-error">{{ t('home.searchFail') }}<button class="yb-btn is-ghost" @click="nhcHits.length ? loadMoreNhc() : refreshNhc(committed)">{{ t('audit.retry') }}</button></view>
+      <view v-if="loading && !specActive && !remoteRows.length && !labelHits.length" class="muted pad">
+        <LoadingBar :percent="catalogBar" :label="t('home.loadingCatalog')" />
       </view>
-      <view v-else-if="error && !remoteRows.length" class="muted pad">{{ error }}<button class="yb-btn is-ghost" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
-      <view v-else-if="specActive ? !specRows.length : (pageRows.length === 0 && !nhcHits.length)" class="muted pad">{{ specActive ? (committed ? t('spec.searchEmpty') : t('spec.search')) : committed ? t('home.notFound', { query: committed }) : t('common.none') }}<button v-if="!specActive && filterCount" class="yb-btn is-ghost" @click="openFilters">{{ t('audit.adjustFilters') }}</button></view>
+      <view v-else-if="(error || remoteError) && !specActive && !remoteRows.length && !labelHits.length" class="muted pad">{{ error || remoteError }}<button class="yb-btn is-ghost" @click="retrySearch">{{ t('audit.retry') }}</button></view>
+      <view v-else-if="specActive ? (!specRows.length && !nhcPending && !nhcFailed) : (pageRows.length === 0 && !nhcHits.length && !nhcPending && !labelHits.length && !labelPending && !labelFailed)" class="muted pad">{{ specActive ? (committed ? t('spec.searchEmpty') : t('spec.search')) : committed ? t('home.notFound', { query: committed }) : t('common.none') }}<button v-if="!specActive && filterCount" class="yb-btn is-ghost" @click="openFilters">{{ t('audit.adjustFilters') }}</button></view>
       <view v-else>
         <view v-if="specActive" class="result-summary yb-in">{{ t('search.specCount', { count: nhcTotal }) }}</view>
-        <view v-else class="result-summary yb-in">{{ t('search.resultCount', { count: remoteActive ? remoteTotal : hits.length, services: serviceCount, drugs: drugCount, consumables: consumableCount }) }}</view>
+        <view v-else-if="pageRows.length || labelHits.length" class="result-summary yb-in">{{ t('search.resultCount', { count: (remoteActive ? remoteTotal : hits.length) + (labelsAllowed ? labelTotal : 0), services: serviceCount, drugs: drugCount + (labelsAllowed ? labelTotal : 0), consumables: consumableCount }) }}</view>
         <!-- 规范那一句「不作为价格、报销依据」整档说一次就够，不必每张卡重复 -->
         <view v-if="specActive" class="muted spec-note">{{ t('spec.note') }}</view>
         <view class="result-list" :class="{ 'is-fresh': listFresh }">
-          <view v-for="item in listRows" :key="item.id" class="result-row">
+          <view v-for="item in listRows" :key="item.id" class="result-row" :class="{ 'is-selected': selectedItem?.id === item.id }">
             <ResultCard
               :item="item"
               :level="hospitalLevel"
@@ -960,8 +1086,11 @@ onShareTimeline(() => ({
               @jump="jumpTo"
             />
           </view>
+          <view v-for="product in labelHits" :key="'label-'+product.id" class="result-row label-result-row" @click="openLabelProduct(product.id)"><DrugLabelCard :product="product" /></view>
         </view>
-<view v-if="listHasMore" class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="loadMore">{{ t('home.loadMore') }}</view>
+        <LoadingBar v-if="labelPending" :label="t('label.loading')" />
+        <view v-if="labelsAllowed && labelFailed" class="home-notice label-search-error">{{ t('label.failed') }}<button class="yb-btn is-ghost" @click="labelSearch.retry">{{ t('audit.retry') }}</button></view>
+        <button v-if="listHasMore" class="yb-btn is-ghost" :disabled="labelPending || (specActive && nhcPending)" hover-class="is-press" :hover-stay-time="80" @click="loadMore">{{ t('home.loadMore') }}</button>
       </view>
       <!-- 规范档自己就是那个列表，这段独立小节只在别的档里兜底，免得同一批规范出现两遍 -->
       <view v-if="nhcHits.length && !specActive" class="surface">
@@ -973,12 +1102,61 @@ onShareTimeline(() => ({
           <text class="guide-row-arrow">›</text>
         </view>
         <view v-if="nhcHits.length < nhcTotal" class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="loadMoreNhc">{{ t('home.loadMore') }}</view>
+        </view>
       </view>
-    </view>
+      <view class="search-side-column">
+          <view class="wide-search-panel">
+            <text class="wide-search-kicker">{{ t('search.filters') }}</text>
+            <text class="wide-search-scope">{{ t(scopeKeys[scope]) }}</text>
+            <button v-if="scope !== 'all' && scope !== 'spec'" class="filter-trigger wide-filter-trigger" :class="{ 'is-on': filterCount }" hover-class="is-press" @click="openFilters">
+              {{ t('search.filters') }}<text v-if="filterCount" class="filter-count">{{ filterCount }}</text><text class="filter-arrow">⌄</text>
+            </button>
+            <text v-else class="wide-search-note">{{ scope === 'spec' ? t('spec.note') : t('home.priceHint', { level: levelLabel(hospitalLevel) }) }}</text>
+          </view>
+          <view v-if="wideViewport && selectedItem" class="wide-preview-panel" aria-live="polite">
+            <view class="wide-preview-head">
+              <view>
+                <text class="wide-preview-kicker">{{ t('detail.catalog') }}</text>
+                <view class="wide-preview-title">{{ ctSoft(selectedItem.name) }}</view>
+              </view>
+              <button class="wide-preview-close" aria-label="Close preview" hover-class="is-press" @click="clearSelected">×</button>
+            </view>
+            <view class="wide-preview-meta">
+              <text>{{ selectedItem.code || t('result.noCode') }}</text>
+              <text v-if="isDrug(selectedItem)">{{ drugKindText(selectedItem.kind) }}</text>
+              <text v-else-if="isConsumable(selectedItem)">{{ hcKindText(selectedItem.hcKind) }}</text>
+              <text v-else>{{ categoryLabel(selectedItem.cat1) }}</text>
+            </view>
+            <view v-if="selectedLoading" class="wide-preview-loading"><LoadingBar inline /></view>
+            <template v-else>
+              <view v-if="selectedItem.remark" class="wide-preview-block">
+                <text class="wide-preview-label">{{ t('detail.remark') }}</text>
+                <text>{{ ct(selectedItem.remark) }}</text>
+              </view>
+              <view v-if="selectedDetail?.composition" class="wide-preview-block">
+                <text class="wide-preview-label">{{ t('detail.priceComposition') }}</text>
+                <text>{{ ct(selectedDetail.composition) }}</text>
+              </view>
+              <view class="wide-preview-price">
+                <text>{{ t('detail.livePrice') }}</text>
+                <text v-if="isConsumable(selectedItem)">{{ selectedItem.hcPrice || t('hc.card.noPrice') }}</text>
+                <text v-else>{{ selectedItem.priceL3 || '—' }}</text>
+              </view>
+            </template>
+            <button class="yb-btn wide-preview-action" hover-class="is-press" @click="openSelectedDetail">{{ t('graph.open') }}</button>
+          </view>
+          <view v-else-if="wideViewport" class="wide-preview-empty">
+            <view class="wide-preview-empty-mark">＋</view>
+            <view class="wide-preview-empty-title">{{ t('common.none') }}</view>
+            <view class="wide-preview-empty-note">{{ localeClass.includes('en') ? 'Select a result to preview its details here.' : '点击左侧结果，在这里展开查看详情。' }}</view>
+          </view>
+        </view>
+      </view>
+      </view>
 
     <view v-if="filterOpen" class="filter-layer">
       <view class="filter-backdrop" @click="closeFilters" @touchmove.stop.prevent />
-      <view class="filter-sheet" @touchmove.stop>
+      <view class="filter-sheet" role="dialog" aria-modal="true" :aria-label="t('search.filters')" @touchmove.stop>
         <view class="filter-sheet-head">
           <view class="filter-sheet-title">{{ t('search.filters') }} · {{ t(scopeKeys[scope]) }}</view>
           <button class="filter-close" hover-class="is-press" @click="closeFilters">{{ t('search.cancel') }}</button>
@@ -1027,6 +1205,7 @@ onShareTimeline(() => ({
 <style lang="scss" scoped>
 .scope-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8rpx;
   padding: 8rpx;
   margin: 20rpx 0;
@@ -1035,11 +1214,11 @@ onShareTimeline(() => ({
 }
 .scope-tab {
   display: flex;
-  flex: 1;
+  flex: 1 0 auto;
   align-items: center;
   justify-content: center;
   min-width: 0;
-  min-height: 76rpx;
+  min-height: 44px;
   padding: 18rpx 8rpx;
   box-sizing: border-box;
   border-radius: 18rpx;
@@ -1047,7 +1226,8 @@ onShareTimeline(() => ({
   line-height: 1.5;
   text-align: center;
   color: var(--yb-text-2);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .scope-tab.is-on {
   color: var(--yb-primary);
@@ -1055,9 +1235,10 @@ onShareTimeline(() => ({
   font-weight: 700;
   box-shadow: 0 2rpx 8rpx rgba(26, 29, 38, 0.08);
 }
-/* 藏文/英文标签更长，会折成两行；行高压到 1.6 并靠 flex 居中，四格才一样齐。 */
-.lang-bo .scope-tab { line-height: 1.6; }
-.lang-en .scope-tab { font-size: 25rpx; }
+/* 藏文允许自然换行；英文按单词分配宽度，放大文字时整颗按钮换行。 */
+.lang-bo .scope-tab { flex: 1 0 28%; white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
+.lang-en .scope-tabs { flex-wrap: wrap; }
+.lang-en .scope-tab { flex: 1 0 auto; font-size: 25rpx; white-space: nowrap; overflow-wrap: normal; }
 /* 首页三个去处：和上面的搜索历史胶囊分开，各自整行可点，长标题也能放下。
    参考资料那行多一句适用范围，所以三行高度不齐是故意的。 */
 .entry-row { display: flex; flex-direction: column; gap: 12rpx; margin-top: 20rpx; }
@@ -1092,6 +1273,7 @@ onShareTimeline(() => ({
   align-items: center;
   gap: 10rpx;
   flex-shrink: 0;
+  min-height: 44px;
   margin: 0;
   padding: 16rpx 24rpx;
   border-radius: 18rpx;
@@ -1114,14 +1296,17 @@ onShareTimeline(() => ({
   display: flex;
   flex-direction: column;
   height: 80vh;
+  max-height: 640px;
+  max-width: 750px;
+  margin: 0 auto;
   border-radius: 32rpx 32rpx 0 0;
   background: var(--yb-surface);
   color: var(--yb-text);
   overflow: hidden;
 }
-.filter-sheet-head { display: flex; align-items: center; gap: 20rpx; padding: 30rpx 32rpx 24rpx; border-bottom: 1rpx solid var(--yb-border); }
+.filter-sheet-head { display: flex; flex-shrink: 0; align-items: center; gap: 20rpx; padding: 20rpx 32rpx; border-bottom: 1rpx solid var(--yb-border); }
 .filter-sheet-title { flex: 1; min-width: 0; font-size: 32rpx; font-weight: 700; overflow-wrap: anywhere; }
-.filter-close { flex-shrink: 0; margin: 0; padding: 12rpx 0 12rpx 16rpx; background: transparent; color: var(--yb-text-2); font-size: 26rpx; line-height: 1.5; }
+.filter-close { display: flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 44px; min-height: 44px; margin: 0; padding: 8rpx; background: transparent; color: var(--yb-text-2); font-size: 26rpx; line-height: 1.5; }
 .filter-options { flex: 1; height: 0; min-height: 0; }
 .filter-section { padding: 28rpx 32rpx 12rpx; }
 .filter-section:last-child { padding-bottom: 32rpx; }
@@ -1134,7 +1319,7 @@ onShareTimeline(() => ({
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 88rpx;
+  min-height: 44px;
   margin: 0;
   padding: 18rpx 16rpx;
   border: 2rpx solid transparent;
@@ -1149,12 +1334,13 @@ onShareTimeline(() => ({
 .filter-option.is-on { border-color: var(--yb-primary); color: var(--yb-primary); background: var(--yb-primary-soft); font-weight: 600; }
 .filter-sheet-actions {
   display: flex;
+  flex-shrink: 0;
   gap: 20rpx;
   padding: 24rpx 32rpx;
   padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
   border-top: 1rpx solid var(--yb-border);
 }
-.filter-reset, .filter-apply { margin: 0; padding: 22rpx 16rpx; min-width: 0; border-radius: 20rpx; font-size: 28rpx; line-height: 1.5; }
+.filter-reset, .filter-apply { display: flex; align-items: center; justify-content: center; margin: 0; padding: 16rpx; min-width: 0; min-height: 44px; border-radius: 20rpx; font-size: 28rpx; line-height: 1.5; }
 .filter-reset { flex: 1; background: var(--yb-bg); color: var(--yb-text-2); }
 .filter-apply { flex: 2; background: var(--yb-primary); color: var(--yb-btn-fg); }
 .filter-layer button::after, .filter-trigger::after { border: 0; }
@@ -1172,7 +1358,7 @@ onShareTimeline(() => ({
   font-size: 36rpx;
   line-height: 1;
 }
-.search-submit { flex: none; margin: 0; padding: 14rpx 18rpx; border-radius: 20rpx; background: var(--yb-primary); color: var(--yb-btn-fg); font-size: 25rpx; line-height: 1.5; }
+.search-submit { display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none; min-height: 44px; margin: 0; padding: 14rpx 18rpx; border-radius: 20rpx; background: var(--yb-primary); color: var(--yb-btn-fg); font-size: 25rpx; line-height: 1.5; }
 .search-submit::after { border: 0; }
 .search-input.is-tibetan { font-family: 'QhybTibetan', 'Microsoft Himalaya', serif; font-size: 30rpx; }
 .lang-bo .search-submit { line-height: 1.9; }
@@ -1197,4 +1383,22 @@ onShareTimeline(() => ({
 .guide-row-arrow { flex: none; color: var(--yb-text-3); font-size: 34rpx; }
 /* 规范档的摘要下面那一句免责：比摘要再淡一档，别抢了条数。 */
 .spec-note { margin: 0 0 20rpx; font-size: 23rpx; }
+
+@media (min-width: 1024px) {
+  .search-input { font-size: 18px; }
+  .search-submit { padding: 10px 18px; font-size: 16px; line-height: 1.5; }
+  .yb-page .scope-tabs .scope-tab,
+  .yb-page.lang-en .scope-tab { min-height: 44px; padding: 10px 16px; font-size: 16px; line-height: 1.5; }
+  .filter-toolbar { font-size: 16px; }
+  .filter-summary { font-size: 14px; line-height: 1.5; }
+  .filter-trigger { padding: 10px 16px; font-size: 16px; line-height: 1.5; }
+  .filter-count { font-size: 14px; }
+  .level-hint,
+  .spec-note { font-size: 14px; line-height: 1.5; }
+  .filter-sheet-title { font-size: 20px; }
+  .filter-section-title { font-size: 14px; }
+  .filter-option { padding: 10px 14px; font-size: 14px; line-height: 1.5; }
+  .filter-reset,
+  .filter-apply { font-size: 16px; line-height: 1.5; }
+}
 </style>

@@ -250,10 +250,13 @@ async function main() {
 
   // 4. 多条规范合并的项目：详情页入口改成去关联网络。
   await gotoHash(cdp, `/pages/detail/detail?id=${encodeURIComponent(MANY.id)}`)
-  await waitFor(cdp, `[...document.querySelectorAll('.label-entry-sub')].some((n) => /条技术规范合并形成/.test(n.innerText))`, 120000)
+  // The multi-spec copy lives in the specification usage block (rather than
+  // the directory-source label row). Follow the visible copy in either place.
+  await waitFor(cdp, `[...document.querySelectorAll('.usage-body, .label-entry-sub')].some((n) => /条技术规范合并形成/.test(n.innerText) || /条对应技术规范/.test(n.innerText))`, 120000)
   const many = await cdp.eval(READ_DETAIL)
-  const manyEntry = many.entries.find((e) => e.title === '技术规范原文')
-  check('多条规范的项目也进关联网络', Boolean(manyEntry) && /条技术规范合并形成/.test(manyEntry.sub), manyEntry?.sub)
+  const manySpecText = await cdp.eval(`(() => [...document.querySelectorAll('.usage-body, .label-entry-sub')].map((n) => (n.innerText || '').replace(/\\s+/g, ' ').trim()).find((s) => /条技术规范合并形成/.test(s) || /条对应技术规范/.test(s)) || '')()`)
+  // 多条规范现在在详情页直接列出对应入口；文案不再声称必须绕到关联网络。
+  check('多条规范的项目显示对应规范入口', Boolean(manySpecText), manySpecText)
 
   // 5. 关联网络：规范是上游节点，画成菱形，配色一致。
   await gotoHash(cdp, `/pages/graph/graph?id=${encodeURIComponent(MANY.id)}`)

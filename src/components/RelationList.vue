@@ -31,7 +31,7 @@ const emit = defineEmits<{
           <text class="rel-row-meta">{{ t('rel.basis.' + row.basis) }} · {{ t('rel.review.' + row.reviewStatus) }}</text>
         </view>
         <view class="rel-row-actions">
-          <view class="rel-hit" hover-class="is-press" :hover-stay-time="80" @click="emit('evidence', row.evidenceIds[0] || '')">{{ t('rel.viewEvidence') }}</view>
+          <view v-if="row.evidenceIds.length" class="rel-hit" hover-class="is-press" :hover-stay-time="80" @click="emit('evidence', row.evidenceIds[0])">{{ t('rel.viewEvidence') }}</view>
           <view class="rel-hit" hover-class="is-press" :hover-stay-time="80" @click="emit('explore', otherOf(row))">{{ t('rel.explore') }}</view>
           <view class="rel-hit" hover-class="is-press" :hover-stay-time="80" @click="emit('detail', otherOf(row))">{{ t('rel.openDetail') }}</view>
         </view>
@@ -44,13 +44,14 @@ const emit = defineEmits<{
 .rel-group { margin-bottom: 16px; animation: rel-in var(--yb-duration-panel) var(--yb-ease) both; }
 .rel-group-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .rel-group-title { font-weight: 600; }
-.rel-group-count { color: var(--yb-muted, #6b7280); font-size: 12px; }
-.rel-note { color: var(--yb-muted, #6b7280); font-size: 12px; margin-bottom: 8px; }
-.rel-row { padding: 12px 0; border-top: 1px solid var(--yb-line, rgba(0, 0, 0, 0.08)); }
+.rel-group-count { color: var(--yb-text-3); font-size: 12px; }
+.rel-note { color: var(--yb-text-3); font-size: 12px; margin-bottom: 8px; }
+.rel-row { padding: 12px 0; border-top: 1px solid var(--yb-border); overflow-wrap: anywhere; }
+.rel-row-main { display: flex; flex-direction: column; justify-content: center; min-height: 44px; }
 .rel-row-name { display: block; font-size: 15px; }
-.rel-row-meta { display: block; color: var(--yb-muted, #6b7280); font-size: 12px; margin-top: 4px; }
+.rel-row-meta { display: block; color: var(--yb-text-3); font-size: 12px; margin-top: 4px; }
 .rel-row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.rel-hit { min-width: 44px; min-height: 44px; padding: 0 12px; display: flex; align-items: center; border-radius: 8px; background: var(--yb-chip, rgba(0, 0, 0, 0.04)); font-size: 13px; }
+.rel-hit { box-sizing: border-box; max-width: 100%; min-width: 44px; min-height: 44px; padding: 8px 12px; display: flex; align-items: center; border-radius: 8px; background: var(--yb-clear-bg); font-size: 13px; }
 @keyframes rel-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rel-group { animation: none; } }
 .theme-dark .rel-row { border-top-color: rgba(255, 255, 255, 0.1); }

@@ -12,6 +12,19 @@
 
 /** 首页：查询 tab。 */
 export const HOME_ROUTE = '/pages/index/index'
+let pendingScope: 'drug' | 'service' | '' = ''
+
+/** switchTab cannot carry query parameters; consume the intent when Home resumes. */
+export function openHomeScope(scope: 'drug' | 'service'): void {
+  pendingScope = scope
+  goHome()
+}
+
+export function takeHomeScope(): 'drug' | 'service' | '' {
+  const scope = pendingScope
+  pendingScope = ''
+  return scope
+}
 
 /**
  * 当前页面栈深度。取不到栈信息时按 1 算 —— 宁可多给一个「返回首页」的按钮，

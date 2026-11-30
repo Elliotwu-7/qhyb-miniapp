@@ -39,11 +39,11 @@ const { ct, ctSoft } = useContentTranslation(true)
 /** 此页所有资料使用同一个目录快照。 */
 const pinned = ref('')
 
-// 相关症状：只对实验室诊断项目取。拿不到就不显示，不影响详情其余部分。
+// 相关症状：只对实验室诊断/检验类项目取。拿不到就不显示，不影响详情其余部分。
 const kgSymptoms = ref<KgItemSymptoms | null>(null)
 const kgTierTag = computed(() => kgSymptoms.value?.tier === 'category' ? t('kg.category') : kgSymptoms.value?.tier === 'curated' ? t('kg.curated') : '')
 watch(
-  [() => (item.value && item.value.cat1 === '实验室诊断' ? item.value.id : ''), () => pinned.value],
+  [() => (item.value && (item.value.cat1 === '实验室诊断' || item.value.cat1 === '检验类') ? item.value.id : ''), () => pinned.value],
   ([id, version]) => {
     kgSymptoms.value = null
     if (!id || !version) return

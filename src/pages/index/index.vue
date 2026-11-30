@@ -18,7 +18,7 @@ import { buildHopIndex, fetchItemDetail, prefetchDetail } from '../../lib/data'
 import { levelLabel } from '../../lib/price'
 import { resolveCurrentHits, searchDirectory, type SearchScope, type DrugFilter, type ConsumableFilter } from '../../lib/search'
 import { enableShare, shareQuery } from '../../lib/share'
-import { isCurrentlyChargeable } from '../../lib/status'
+import { isCurrentlyChargeable, isUpcoming, isUpcomingExecute } from '../../lib/status'
 import { mpCatalogSearch, mpNhcSpec, mpPharmacopoeia, type CatalogSearchCounts, type NhcSpecHit, type PharmacopoeiaHit, type QuotaInfo } from '../../lib/api'
 import { specAsSearchItem } from '../../lib/nhcSpec'
 import { applyProfile, consumeQuery, hospitalLevel, profile, registered, restoreSession, sessionBusy } from '../../lib/session'
@@ -464,8 +464,8 @@ watch([committed, scope, status, cat1, drugFilter, consumableFilter], () => {
 const drugCount = computed(() => (remoteActive.value ? remoteCounts.value.drug : hits.value.filter(isDrug).length))
 const consumableCount = computed(() => (remoteActive.value ? remoteCounts.value.consumable : hits.value.filter(isConsumable).length))
 const serviceCount = computed(() => (remoteActive.value ? remoteCounts.value.service : hits.value.filter((item) => !isDrug(item) && !isConsumable(item) && !isSpec(item)).length))
-const soonStop = computed(() => meta.value.stats.upcomingStop || 0)
-const soonExec = computed(() => meta.value.stats.upcomingExecute || 0)
+const soonStop = computed(() => (items.value.length ? items.value.filter((it) => isUpcoming(it)).length : meta.value.stats.upcomingStop || 0))
+const soonExec = computed(() => (items.value.length ? items.value.filter((it) => isUpcomingExecute(it)).length : meta.value.stats.upcomingExecute || 0))
 const liveCount = computed(() => {
   const found = items.value.filter((it) => isCurrentlyChargeable(it))
   return resolveCurrentHits(items.value, found, '', '').length

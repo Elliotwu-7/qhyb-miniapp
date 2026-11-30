@@ -13,6 +13,22 @@
   overflow-wrap: anywhere;
 }
 
+/* H5 底栏与页面画布无缝融合，同步适配深浅主题 */
+.uni-tabbar {
+  background-color: #f5f7fa !important;
+}
+.uni-tabbar .uni-tabbar-border {
+  background-color: rgba(15, 23, 42, 0.05) !important;
+}
+.theme-dark .uni-tabbar,
+html.theme-dark .uni-tabbar {
+  background-color: #0b111e !important;
+}
+.theme-dark .uni-tabbar .uni-tabbar-border,
+html.theme-dark .uni-tabbar .uni-tabbar-border {
+  background-color: rgba(148, 163, 184, 0.12) !important;
+}
+
 .muted {
   color: var(--yb-text-3);
 }

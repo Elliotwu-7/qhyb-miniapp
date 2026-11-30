@@ -1054,7 +1054,7 @@ onShareTimeline(() => ({
             :hover-stay-time="80"
             @click="goLogin"
           >
-            <YbIcon name="user" :size="22" />
+            <YbIcon name="user" :size="26" />
             <text>{{ t('me.freeLogin') }}</text>
           </view>
         </view>
@@ -1072,7 +1072,7 @@ onShareTimeline(() => ({
         <view class="mega-search-wrap">
           <view class="mega-search" :class="{ 'is-on': focused }">
             <view class="mega-input-row">
-              <view class="mega-ico"><YbIcon name="search" :size="36" /></view>
+              <view class="mega-ico"><YbIcon name="search" :size="40" /></view>
               <input
                 class="mega-input"
                 :class="{ 'is-tibetan': tibetanQuery }"
@@ -1096,7 +1096,7 @@ onShareTimeline(() => ({
                 :hover-stay-time="80"
                 @click="onClear"
               >
-                <YbIcon name="close" :size="22" />
+                <YbIcon name="close" :size="24" />
               </view>
             </view>
 
@@ -1112,13 +1112,13 @@ onShareTimeline(() => ({
                     :hover-stay-time="80"
                     @click="homeMode = m.key"
                   >
-                    <YbIcon :name="m.icon" :size="22" />
+                    <YbIcon :name="m.icon" :size="26" />
                     <text>{{ m.label }}</text>
                   </view>
                 </view>
               </scroll-view>
               <button class="mega-submit" :loading="searching" hover-class="is-press" @click="onConfirm">
-                <YbIcon name="search" :size="26" />
+                <YbIcon name="search" :size="28" />
                 <text>{{ t('tab.search') }}</text>
               </button>
             </view>
@@ -1137,7 +1137,7 @@ onShareTimeline(() => ({
               <view class="suggest-ico" :class="`is-${row.kind === 'item' ? row.badgeTone : row.kind}`">
                 <YbIcon
                   :name="row.kind === 'symptom' ? 'stethoscope' : row.kind === 'history' ? 'clock' : row.kind === 'all' ? 'sparkles' : row.badgeTone === 'drug' ? 'pill' : row.badgeTone === 'consumable' ? 'box' : 'flask'"
-                  :size="26"
+                  :size="30"
                 />
               </view>
               <view class="suggest-main">
@@ -1205,27 +1205,27 @@ onShareTimeline(() => ({
         <scroll-view scroll-x :show-scrollbar="false" class="dock-scroll">
           <view class="dock-track">
             <view class="dock-pill" hover-class="is-press" @click="browseCatalog">
-              <YbIcon name="grid" :size="24" />
+              <YbIcon name="grid" :size="28" />
               <text>全部目录</text>
             </view>
             <view class="dock-pill" hover-class="is-press" @click="openSymptom()">
-              <YbIcon name="stethoscope" :size="24" />
+              <YbIcon name="stethoscope" :size="28" />
               <text>症状查检验</text>
             </view>
             <view class="dock-pill" hover-class="is-press" @click="openPharmacopoeia()">
-              <YbIcon name="book" :size="24" />
+              <YbIcon name="book" :size="28" />
               <text>中国药典</text>
             </view>
             <view class="dock-pill" hover-class="is-press" @click="openGraph">
-              <YbIcon name="network" :size="24" />
+              <YbIcon name="network" :size="28" />
               <text>关联网络</text>
             </view>
             <view class="dock-pill" hover-class="is-press" @click="openRef()">
-              <YbIcon name="layers" :size="24" />
+              <YbIcon name="layers" :size="28" />
               <text>参考汇编</text>
             </view>
             <view class="dock-pill" hover-class="is-press" @click="openRelations">
-              <YbIcon name="link" :size="24" />
+              <YbIcon name="link" :size="28" />
               <text>关联浏览</text>
             </view>
           </view>
@@ -1813,7 +1813,7 @@ onShareTimeline(() => ({
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding-top: 9vh;
+  padding-top: 7vh;
   transition: padding-top 0.22s var(--yb-ease);
 }
 
@@ -1826,24 +1826,24 @@ onShareTimeline(() => ({
   flex-direction: column;
   align-items: center;
   text-align: center;
-  margin-bottom: 36rpx;
+  margin-bottom: 34rpx;
 }
 
 .center-logo {
-  width: 88rpx;
-  height: 88rpx;
-  padding: 8rpx;
+  width: 136rpx;
+  height: 136rpx;
+  padding: 12rpx;
   box-sizing: border-box;
-  border-radius: 26rpx;
+  border-radius: 36rpx;
   background: var(--yb-glass-strong);
-  border: 1rpx solid var(--yb-border);
-  box-shadow: 0 8rpx 26rpx rgba(37, 99, 235, 0.1);
+  border: 1.5rpx solid var(--yb-border);
+  box-shadow: 0 12rpx 34rpx rgba(37, 99, 235, 0.12), 0 2rpx 8rpx rgba(15, 23, 42, 0.04);
 }
 
 .center-title {
-  margin-top: 18rpx;
+  margin-top: 20rpx;
   color: var(--yb-text);
-  font-size: 46rpx;
+  font-size: 48rpx;
   font-weight: 760;
   line-height: 1.2;
   letter-spacing: -0.02em;

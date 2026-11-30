@@ -119,8 +119,8 @@
   "tabBar": {
     "color": "#64748b",
     "selectedColor": "#2563eb",
-    "backgroundColor": "#ffffff",
-    "borderStyle": "black",
+    "backgroundColor": "#F5F7FA",
+    "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/index/index",
@@ -141,7 +141,7 @@
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "青保查",
     "navigationBarBackgroundColor": "#EFF4FC",
-    "backgroundColor": "#F4F7FB",
+    "backgroundColor": "#F5F7FA",
     "pageOrientation": "auto",
     "rpxCalcMaxDeviceWidth": 960,
     "rpxCalcBaseDeviceWidth": 375,

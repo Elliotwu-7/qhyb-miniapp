@@ -5,7 +5,9 @@ export type ThemeMode = 'light' | 'dark'
 
 export const THEME_KEY = 'qhyb.theme'
 export const THEME_LIGHT = '#EFF4FC'
+export const THEME_LIGHT_BOTTOM = '#F5F7FA'
 export const THEME_DARK = '#0F172A'
+export const THEME_DARK_BOTTOM = '#0B111E'
 
 function systemDark() {
   try {
@@ -44,21 +46,22 @@ function callChrome(fn: () => void) {
 
 export function applyChrome(mode = themeMode.value) {
   const dark = mode === 'dark'
-  const bg = dark ? THEME_DARK : THEME_LIGHT
+  const topBg = dark ? THEME_DARK : THEME_LIGHT
+  const bottomBg = dark ? THEME_DARK_BOTTOM : THEME_LIGHT_BOTTOM
   const front = dark ? '#ffffff' : '#000000'
   callChrome(() =>
     uni.setNavigationBarColor({
       frontColor: front,
-      backgroundColor: bg,
+      backgroundColor: topBg,
       animation: { duration: 0, timingFunc: 'linear' },
       fail() {},
     }),
   )
   callChrome(() =>
     uni.setBackgroundColor({
-      backgroundColor: bg,
-      backgroundColorTop: bg,
-      backgroundColorBottom: bg,
+      backgroundColor: bottomBg,
+      backgroundColorTop: topBg,
+      backgroundColorBottom: bottomBg,
       fail() {},
     }),
   )
@@ -69,10 +72,9 @@ export function applyChrome(mode = themeMode.value) {
     uni.setTabBarStyle({
       color: dark ? '#94a3b8' : '#64748b',
       selectedColor: dark ? '#60a5fa' : '#2563eb',
-      backgroundColor: dark ? '#111827' : '#ffffff',
-      // borderStyle 只有 black / white 两档，画在底栏上沿。夜间底栏是 #111827，
-      // 用 white 会在页面最底下留一条白线，black 在深色底上才看不出来。
-      borderStyle: 'black',
+      backgroundColor: bottomBg,
+      // 浅色底栏用 white、深色底栏用 black，让顶边线与同色画布自然融合。
+      borderStyle: dark ? 'black' : 'white',
       fail() {},
     }),
   )

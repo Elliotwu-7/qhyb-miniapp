@@ -8,6 +8,7 @@ import { resetCatalogProgress, stepCatalogProgress } from './progress'
 import { DRUG_KIND_LABEL, isDrug, type AuditGroup, type AuditRow, type CatalogEdge, type CatalogMeta, type ConsumableKind, type DrugItem, type DrugKind, type HcDetail, type HcLink, type HcSpecRow, type HcVariant, type HcVersionRow, type ItemDetail, type PriceEvent, type SearchItem, type Successor } from './types'
 import { QYB_ORIGIN } from './origin'
 import { mpDrugLabelProduct } from './api'
+import { pruneOldDiskCaches, readDiskGzip, writeDiskGzip } from './disk-cache'
 
 export const DATA_BASE = `${QYB_ORIGIN}/data`
 
@@ -64,7 +65,23 @@ function asBytes(data: unknown): Uint8Array | null {
 
 type SearchPack = { f: string[]; r: unknown[][] }
 
-function requestRawGzipJson<T>(url: string): Promise<T> {
+function requestRawGzipJson<T>(url: string, diskKey?: { version: string; key: string }): Promise<T> {
+  if (diskKey) {
+    return readDiskGzip(diskKey.version, diskKey.key).then((cached) => {
+      if (cached) {
+        try {
+          return JSON.parse(ungzip(cached, { toText: true })) as T
+        } catch {
+          // 缓存文件损坏时静默回退走网络重拉
+        }
+      }
+      return fetchRawGzipJson<T>(url, diskKey)
+    })
+  }
+  return fetchRawGzipJson<T>(url)
+}
+
+function fetchRawGzipJson<T>(url: string, diskKey?: { version: string; key: string }): Promise<T> {
   const { promise, resolve, reject } = Promise.withResolvers<T>()
   uni.request({
     url,
@@ -85,11 +102,15 @@ function requestRawGzipJson<T>(url: string): Promise<T> {
         reject(new Error(t('error.binary', { target: url })))
         return
       }
+      let parsed: T
       try {
-        resolve(JSON.parse(ungzip(bytes, { toText: true })) as T)
+        parsed = JSON.parse(ungzip(bytes, { toText: true })) as T
       } catch (err) {
         reject(failErrorAt(err, t('error.unzip', { target: url })))
+        return
       }
+      if (diskKey) writeDiskGzip(diskKey.version, diskKey.key, bytes)
+      resolve(parsed)
     },
     fail: (err) => reject(failErrorAt(err, t('error.request', { target: url }))),
   })
@@ -99,11 +120,14 @@ function requestRawGzipJson<T>(url: string): Promise<T> {
 // Coalesced once for meta, search, drugs, graph, details and labels.
 // Failed discovery can retry; failures in a pinned version never fall back to live data.
 let releasePromise: Promise<string> | null = null
+let activeVersionId = ''
 
 export function catalogBase(): Promise<string> {
   if (!releasePromise) {
     releasePromise = requestRawJson<{ id?: string; base?: string }>(`${DATA_BASE}/release.json?t=${Date.now()}`, false).then((release) => {
       if (!release.id || !/^v\d{14}-[0-9a-f]{12}$/.test(release.id) || release.base !== `/catalog/${release.id}`) throw new Error(t('audit.invalidData'))
+      activeVersionId = release.id
+      pruneOldDiskCaches(release.id)
       return `${QYB_ORIGIN}${release.base}`
     }).catch((err) => { releasePromise = null; throw err })
   }
@@ -119,7 +143,11 @@ function requestJson<T>(url: string): Promise<T> {
 }
 
 function requestGzipJson<T>(url: string): Promise<T> {
-  return pinnedUrl(url).then((pinned) => requestRawGzipJson<T>(pinned))
+  const relKey = url.slice(DATA_BASE.length).replace(/^\/+/, '').replace(/\.json\.gz$/, '')
+  return pinnedUrl(url).then((pinned) => {
+    const cacheKey = activeVersionId && relKey && !relKey.includes('label-products/') ? { version: activeVersionId, key: relKey } : undefined
+    return requestRawGzipJson<T>(pinned, cacheKey)
+  })
 }
 
 // 目录文件在线上是 immutable 缓存的，同一个版本里内容不会变，所以拉到一份就留着。

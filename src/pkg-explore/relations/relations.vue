@@ -444,7 +444,7 @@ onHide(leavePage)
 onUnload(leavePage)
 onShareAppMessage(() => ({
   title: centerName.value ? t('graph.share', { name: centerName.value }) : t('rel.title'),
-  path: entityId.value ? `/pages/relations/relations?id=${encodeURIComponent(entityId.value)}` : '/pages/relations/relations',
+  path: entityId.value ? `/pkg-explore/relations/relations?id=${encodeURIComponent(entityId.value)}` : '/pkg-explore/relations/relations',
 }))
 onShareTimeline(() => ({
   title: centerName.value ? t('graph.share', { name: centerName.value }) : t('rel.title'),

@@ -64,7 +64,7 @@ function openItem(id: string) {
 /** 规范进关联网络：它是定价的上游，图里以它为中心铺开由它形成的项目。 */
 function openGraph() {
   const id = specNodeId(code.value)
-  uni.navigateTo({ url: `/pages/graph/graph?id=${encodeURIComponent(id)}` })
+  uni.navigateTo({ url: `/pkg-explore/graph/graph?id=${encodeURIComponent(id)}` })
 }
 
 /** 官方 PDF 打不开就复制链接：小程序没有 nhc.gov.cn 的业务域名，web-view 是白屏。 */
@@ -129,7 +129,7 @@ const shareTitle = computed(() => {
 
 onShareAppMessage(() => ({
   title: shareTitle.value,
-  path: `/pages/spec/spec?code=${encodeURIComponent(code.value)}`,
+  path: `/pkg-docs/spec/spec?code=${encodeURIComponent(code.value)}`,
 }))
 
 onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code.value }) }))

@@ -56,7 +56,7 @@ onLoad((params) => {
 })
 onShow(applyChrome)
 onUnload(() => {alive=false;serial+=1})
-onShareAppMessage(() => ({title:`${ct(name.value)} ${t('nav.label')}`.trim(),path:`/pages/label/label?${shareQuery(shareParams())}`}))
+onShareAppMessage(() => ({title:`${ct(name.value)} ${t('nav.label')}`.trim(),path:`/pkg-docs/label/label?${shareQuery(shareParams())}`}))
 onShareTimeline(() => ({title:`${ct(name.value)} ${t('nav.label')}`.trim(),query:shareQuery(shareParams())}))
 </script>
 <template>

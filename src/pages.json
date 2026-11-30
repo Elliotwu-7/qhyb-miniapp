@@ -15,35 +15,9 @@
       }
     },
     {
-      "path": "pages/agreement/agreement",
-      "style": { "navigationBarTitleText": "协议与隐私设置" }
-    },
-    {
-      "path": "pages/pharmacopoeia/pharmacopoeia",
-      "style": { "navigationBarTitleText": "中国药典 · 2025", "onReachBottomDistance": 200 }
-    },
-    {
       "path": "pages/me/me",
       "style": {
         "navigationBarTitleText": "我的"
-      }
-    },
-    {
-      "path": "pages/register/register",
-      "style": {
-        "navigationBarTitleText": "登录"
-      }
-    },
-    {
-      "path": "pages/about/about",
-      "style": {
-        "navigationBarTitleText": "关于与声明"
-      }
-    },
-    {
-      "path": "pages/symptom/symptom",
-      "style": {
-        "navigationBarTitleText": "症状查检验"
       }
     },
     {
@@ -53,42 +27,95 @@
       }
     },
     {
-      "path": "pages/label/label",
+      "path": "pages/register/register",
       "style": {
-        "navigationBarTitleText": "药品说明书"
-      }
-    },
-    {
-      "path": "pages/guide/guide",
-      "style": {
-        "navigationBarTitleText": "目录原文"
-      }
-    },
-    {
-      "path": "pages/spec/spec",
-      "style": {
-        "navigationBarTitleText": "技术规范"
-      }
-    },
-    {
-      "path": "pages/graph/graph",
-      "style": {
-        "navigationBarTitleText": "关联网络"
-      }
-    },
-    {
-      "path": "pages/ref/ref",
-      "style": {
-        "navigationBarTitleText": "参考资料汇编"
-      }
-    },
-    {
-      "path": "pages/relations/relations",
-      "style": {
-        "navigationBarTitleText": "关联浏览"
+        "navigationBarTitleText": "登录"
       }
     }
   ],
+  "subPackages": [
+    {
+      "root": "pkg-explore",
+      "pages": [
+        {
+          "path": "symptom/symptom",
+          "style": {
+            "navigationBarTitleText": "症状查检验"
+          }
+        },
+        {
+          "path": "graph/graph",
+          "style": {
+            "navigationBarTitleText": "关联网络"
+          }
+        },
+        {
+          "path": "relations/relations",
+          "style": {
+            "navigationBarTitleText": "关联浏览"
+          }
+        }
+      ]
+    },
+    {
+      "root": "pkg-docs",
+      "pages": [
+        {
+          "path": "ref/ref",
+          "style": {
+            "navigationBarTitleText": "参考资料汇编"
+          }
+        },
+        {
+          "path": "pharmacopoeia/pharmacopoeia",
+          "style": {
+            "navigationBarTitleText": "中国药典 · 2025",
+            "onReachBottomDistance": 200
+          }
+        },
+        {
+          "path": "spec/spec",
+          "style": {
+            "navigationBarTitleText": "技术规范"
+          }
+        },
+        {
+          "path": "guide/guide",
+          "style": {
+            "navigationBarTitleText": "目录原文"
+          }
+        },
+        {
+          "path": "label/label",
+          "style": {
+            "navigationBarTitleText": "药品说明书"
+          }
+        },
+        {
+          "path": "about/about",
+          "style": {
+            "navigationBarTitleText": "关于与声明"
+          }
+        },
+        {
+          "path": "agreement/agreement",
+          "style": {
+            "navigationBarTitleText": "协议与隐私设置"
+          }
+        }
+      ]
+    }
+  ],
+  "preloadRule": {
+    "pages/index/index": {
+      "network": "all",
+      "packages": ["pkg-explore"]
+    },
+    "pages/detail/detail": {
+      "network": "all",
+      "packages": ["pkg-docs"]
+    }
+  },
   "tabBar": {
     "color": "#6b7280",
     "selectedColor": "#2660ff",

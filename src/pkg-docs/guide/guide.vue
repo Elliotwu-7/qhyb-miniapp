@@ -88,7 +88,7 @@ async function load(id: string) {
 
 /** 规范原文单独一页：内涵、正文和由它形成的项目都在那边。 */
 function openSpec(code: string) {
-  uni.navigateTo({ url: `/pages/spec/spec?code=${encodeURIComponent(code)}` })
+  uni.navigateTo({ url: `/pkg-docs/spec/spec?code=${encodeURIComponent(code)}` })
 }
 
 onLoad((query) => {

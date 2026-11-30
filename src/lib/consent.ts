@@ -21,5 +21,5 @@ export function clearAgreementConsent() {
 }
 
 export function openAgreement(kind: 'service' | 'privacy') {
-  uni.navigateTo({ url: `/pages/agreement/agreement?kind=${kind}` })
+  uni.navigateTo({ url: `/pkg-docs/agreement/agreement?kind=${kind}` })
 }

@@ -897,7 +897,7 @@ function resetView() {
 function openItem(id: string) {
   // 技术规范没有价格，也没有目录详情页，进的是规范自己的页面。
   if (isSpecNode(id)) {
-    uni.navigateTo({ url: `/pages/spec/spec?code=${encodeURIComponent(specCodeOf(id))}` })
+    uni.navigateTo({ url: `/pkg-docs/spec/spec?code=${encodeURIComponent(specCodeOf(id))}` })
     return
   }
   const hit = byIdRef.value.get(id)
@@ -1131,7 +1131,7 @@ const shareTitle = computed(() => {
 
 onShareAppMessage(() => ({
   title: shareTitle.value,
-  path: `/pages/graph/graph${center.value ? `?id=${encodeURIComponent(center.value)}` : ''}`,
+  path: `/pkg-explore/graph/graph${center.value ? `?id=${encodeURIComponent(center.value)}` : ''}`,
 }))
 
 onShareTimeline(() => ({

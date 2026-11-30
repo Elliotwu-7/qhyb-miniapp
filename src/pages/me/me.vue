@@ -76,7 +76,7 @@ function goLogin() {
 }
 
 function goAbout() {
-  uni.navigateTo({ url: '/pages/about/about' })
+  uni.navigateTo({ url: '/pkg-docs/about/about' })
 }
 
 function onLanguage(next: AppLocale) {

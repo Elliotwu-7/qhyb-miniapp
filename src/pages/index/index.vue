@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import { onHide, onLoad, onReachBottom, onShareAppMessage, onShareTimeline, onShow, onUnload } from '@dcloudio/uni-app'
+import { onHide, onLoad, onPageScroll, onReachBottom, onShareAppMessage, onShareTimeline, onShow, onUnload } from '@dcloudio/uni-app'
 import ResultCard from '../../components/ResultCard.vue'
 import DrugLabelCard from '../../components/DrugLabelCard.vue'
 import { createLabelSearch } from '../../lib/label-search'
@@ -21,13 +21,13 @@ import { enableShare, shareQuery } from '../../lib/share'
 import { isCurrentlyChargeable, isUpcoming, isUpcomingExecute } from '../../lib/status'
 import { mpCatalogSearch, mpNhcSpec, mpPharmacopoeia, type CatalogSearchCounts, type NhcSpecHit, type PharmacopoeiaHit, type QuotaInfo } from '../../lib/api'
 import { specAsSearchItem } from '../../lib/nhcSpec'
-import { applyProfile, consumeQuery, hospitalLevel, profile, registered, restoreSession, sessionBusy } from '../../lib/session'
+import { applyProfile, consumeQuery, hospitalLevel, profile, registered, restoreSession, sessionBusy, setHospitalLevel } from '../../lib/session'
 import { catalogReady, metaReady, refreshCatalogStatuses } from '../../lib/store'
 import { catalogBar } from '../../lib/progress'
 import { routeValue } from '../../lib/route'
 import { takeHomeScope } from '../../lib/nav'
 import { applyChrome, themeMode } from '../../lib/theme'
-import { DRUG_KIND_LABEL, isConsumable, isDrug, isSpec, type DrugKind, type CatalogEdge, type CatalogMeta, type SearchItem } from '../../lib/types'
+import { DRUG_KIND_LABEL, isConsumable, isDrug, isSpec, type DrugKind, type CatalogEdge, type CatalogMeta, type HospitalLevel, type SearchItem } from '../../lib/types'
 
 const q = ref('')
 const tibetanQuery = computed(() => /[\u0f00-\u0fff]/.test(q.value))
@@ -81,8 +81,21 @@ const selectedDetail = shallowRef<Awaited<ReturnType<typeof fetchItemDetail>> | 
 const selectedLoading = ref(false)
 let selectedRequest = 0
 let searchVersion = 0
-const pageSize = 40
+const pageSize = 20
 const shown = ref(pageSize)
+const showTop = ref(false)
+const levels: HospitalLevel[] = ['L3', 'L2', 'L1']
+function switchLevel(lv: HospitalLevel) {
+  if (hospitalLevel.value === lv) return
+  void setHospitalLevel(lv)
+}
+function scrollToTop() {
+  uni.pageScrollTo({ scrollTop: 0, duration: 220 })
+}
+onPageScroll((e) => {
+  const next = e.scrollTop > 520
+  if (showTop.value !== next) showTop.value = next
+})
 const labelSearch=createLabelSearch()
 const labelHits=labelSearch.rows;const labelTotal=labelSearch.total;const labelPending=labelSearch.pending;const labelFailed=labelSearch.failed
 const labelsAllowed=computed(()=>Boolean(committed.value) && (scope.value==='all' || scope.value==='drug') && cat1.value==='全部' && drugFilter.value==='all')
@@ -467,8 +480,16 @@ const serviceCount = computed(() => (remoteActive.value ? remoteCounts.value.ser
 const soonStop = computed(() => (items.value.length ? items.value.filter((it) => isUpcoming(it)).length : meta.value.stats.upcomingStop || 0))
 const soonExec = computed(() => (items.value.length ? items.value.filter((it) => isUpcomingExecute(it)).length : meta.value.stats.upcomingExecute || 0))
 const liveCount = computed(() => {
+  if (!items.value.length) return 0
+  if (!soonExec.value) {
+    let n = 0
+    items.value.forEach((it) => {
+      if (isCurrentlyChargeable(it)) n += 1
+    })
+    return n
+  }
   const found = items.value.filter((it) => isCurrentlyChargeable(it))
-  return resolveCurrentHits(items.value, found, '', '').length
+  return resolveCurrentHits(items.value, found, '', '', byName.value).length
 })
 /** 首页那行统计里的耗材数：和点「医用耗材」栏不输关键词时看到的条数一致（现行那些）。 */
 const liveHcCount = computed(() => consumables.value.filter((it) => isCurrentlyChargeable(it)).length)
@@ -711,26 +732,30 @@ function openDetail(item: SearchItem) {
 }
 
 function openGraph() {
-  uni.navigateTo({ url: '/pages/graph/graph' })
+  uni.navigateTo({ url: '/pkg-explore/graph/graph' })
 }
 
 /** 参考资料汇编：全国／上海市／山东省的目录原文，和本地目录分开的一份数据。 */
 function openSymptom() {
-  uni.navigateTo({ url: '/pages/symptom/symptom' })
+  uni.navigateTo({ url: '/pkg-explore/symptom/symptom' })
 }
 
 function openRef() {
-  uni.navigateTo({ url: '/pages/ref/ref' })
+  uni.navigateTo({ url: '/pkg-docs/ref/ref' })
 }
 
 /** 通用关联浏览。不带条目进去，页面自己让用户选，不替他挑热门。 */
 function openRelations() {
-  uni.navigateTo({ url: '/pages/relations/relations' })
+  uni.navigateTo({ url: '/pkg-explore/relations/relations' })
+}
+
+function openPharmacopoeia() {
+  uni.navigateTo({ url: '/pkg-docs/pharmacopoeia/pharmacopoeia' })
 }
 
 /** 技术规范检索命中的是规范本身，不是收费项目，所以进规范页而不是详情页。 */
 function openSpec(code: string) {
-  uni.navigateTo({ url: `/pages/spec/spec?code=${encodeURIComponent(code)}` })
+  uni.navigateTo({ url: `/pkg-docs/spec/spec?code=${encodeURIComponent(code)}` })
 }
 
 /** 规范卡和目录卡在同一个列表里渲染，进哪个页面按条目的性质分发。 */
@@ -760,7 +785,7 @@ function clearSelected() {
   selectedItem.value = null
   selectedDetail.value = null
 }
-function openLabelProduct(id:string) {uni.navigateTo({url:`/pages/label/label?product=${id}`})}
+function openLabelProduct(id:string) {uni.navigateTo({url:`/pkg-docs/label/label?product=${id}`})}
 
 // 按 id 预先算好 hop 并存起来。直接在模板里调 relatedOf 每次渲染都会返回新数组，
 // 微信小程序会把整个结果列表当成变了、每敲一个字就重发一遍 —— 输入卡顿的根源。
@@ -929,13 +954,7 @@ onShareTimeline(() => ({
   <page-meta :page-style="filterOpen ? 'overflow: hidden;' : ''" />
   <view class="yb-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <LocalApiBadge />
-    <!-- 搜索结果页保持结果优先；未登录提示只放在首页，避免把结果推到首屏下方。 -->
-    <view v-if="onHome && !registered && !sessionBusy" class="home-notice">
-      {{ t('home.loginRequired') }}
-      <button class="yb-btn is-ghost" @click="goLogin">{{ t('me.freeLogin') }}</button>
-    </view>
-    <!-- 搜索状态下的顶栏：返回首页钉在最上面最左侧。以前这颗按钮在搜索框和范围栏下面，
-         而且完全没有任何样式 —— 字面就是个裸的「‹ 返回首页」。 -->
+    <!-- 搜索状态下的顶栏：返回首页钉在最上面最左侧。 -->
     <view v-if="!onHome" class="top-bar">
       <view class="back-home" hover-class="is-press" :hover-stay-time="80" @click="backHome">
         <view class="back-chevron" />
@@ -944,15 +963,36 @@ onShareTimeline(() => ({
       <text class="back-where">{{ scope === 'all' ? t('home.browse') : t(scopeKeys[scope]) }}</text>
     </view>
 
-    <view v-if="onHome" class="hero-copy yb-in">
-      <image class="hero-logo" src="/static/logo.png" mode="aspectFit" />
-      <view class="hero-text">
-        <view class="hero-kicker">{{ t('home.kicker') }}</view>
-        <view class="hero-title">{{ t('home.title') }}</view>
+    <view v-if="onHome" class="hero-banner yb-in">
+      <view class="hero-orb hero-orb-1" />
+      <view class="hero-orb hero-orb-2" />
+      <view class="hero-banner-top">
+        <image class="hero-logo" src="/static/logo.png" mode="aspectFit" />
+        <view class="hero-text">
+          <view class="hero-kicker">{{ t('home.kicker') }}</view>
+          <view class="hero-title">{{ t('home.title') }}</view>
+        </view>
+      </view>
+      <view class="hero-banner-foot">
+        <view class="hero-ver-pill">
+          <view class="hero-ver-dot" />
+          <text>{{ meta.stats.version ? `目录 ${meta.stats.version} · 实时同步` : t('home.loading') }}</text>
+        </view>
+        <view class="hero-lv-pills">
+          <view
+            v-for="lv in levels"
+            :key="lv"
+            class="hero-lv-pill"
+            :class="{ 'is-on': hospitalLevel === lv }"
+            hover-class="is-press"
+            :hover-stay-time="80"
+            @click="switchLevel(lv)"
+          >{{ levelLabel(lv) }}</view>
+        </view>
       </view>
     </view>
 
-    <view class="search-box" :class="{ 'is-on': focused }">
+    <view class="search-box" :class="[{ 'is-on': focused, 'is-overlap': onHome }]">
       <view class="search-icon">⌕</view>
       <input
         class="search-input"
@@ -985,6 +1025,10 @@ onShareTimeline(() => ({
     <view v-if="onHome" class="yb-in yb-in-2">
       <view class="home-layout">
         <view class="home-main-column">
+          <view v-if="!registered && !sessionBusy" class="login-strip">
+            <text class="login-strip-text">{{ t('home.loginRequired') }}</text>
+            <view class="login-strip-btn" hover-class="is-press" :hover-stay-time="80" @click="goLogin">{{ t('me.freeLogin') }} ›</view>
+          </view>
           <view v-if="homeNotice" class="home-notice">{{ homeNotice }}</view>
           <view v-if="error" class="home-notice">{{ error }}<button class="yb-btn is-ghost" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
           <view v-else-if="warnings.length" class="home-notice">{{ t('audit.partialCatalog') }}<button class="yb-btn is-ghost" :disabled="catalogBusy" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
@@ -1019,30 +1063,51 @@ onShareTimeline(() => ({
           <view class="home-block-head">
             <text class="h">{{ t('home.entries') }}</text>
           </view>
-          <view class="entry-row">
-            <view class="entry" hover-class="is-press" :hover-stay-time="80" @click="browseCatalog">
-              <text class="entry-title">{{ t('home.browse') }}</text>
-              <text class="entry-arrow">›</text>
+          <view class="bento-grid">
+            <view class="bento-card is-cyan" hover-class="is-press" :hover-stay-time="80" @click="openSymptom">
+              <view class="bento-head">
+                <view class="bento-icon is-cyan">✦</view>
+                <text class="bento-tag">25号文</text>
+              </view>
+              <text class="bento-title">{{ t('kg.title') }}</text>
+              <text class="bento-sub">{{ t('kg.subtitle') }}</text>
             </view>
-            <view class="entry" hover-class="is-press" :hover-stay-time="80" @click="openGraph">
-              <text class="entry-title">{{ t('home.graph') }}</text>
-              <text class="entry-arrow">›</text>
+            <view class="bento-card is-blue" hover-class="is-press" :hover-stay-time="80" @click="browseCatalog">
+              <view class="bento-head">
+                <view class="bento-icon is-blue">▤</view>
+              </view>
+              <text class="bento-title">{{ t('home.browse') }}</text>
+              <text class="bento-sub">{{ liveCount ? `${liveCount} 项在用` : '全量目录' }}</text>
             </view>
-            <view class="entry" hover-class="is-press" :hover-stay-time="80" @click="openSymptom">
-              <text class="entry-title">{{ t('kg.title') }}</text>
-              <text class="entry-sub">{{ t('kg.subtitle') }}</text>
-              <text class="entry-arrow">›</text>
+            <view class="bento-card is-indigo" hover-class="is-press" :hover-stay-time="80" @click="openGraph">
+              <view class="bento-head">
+                <view class="bento-icon is-indigo">◎</view>
+              </view>
+              <text class="bento-title">{{ t('home.graph') }}</text>
+              <text class="bento-sub">项目·药品·耗材</text>
             </view>
-            <view class="entry" hover-class="is-press" :hover-stay-time="80" @click="openRef">
-              <text class="entry-title">{{ t('ref.nav') }}</text>
-              <text class="entry-sub">{{ t('ref.eyebrow') }}</text>
-              <text class="entry-arrow">›</text>
+            <view class="bento-card is-teal" hover-class="is-press" :hover-stay-time="80" @click="openPharmacopoeia">
+              <view class="bento-head">
+                <view class="bento-icon is-teal">◈</view>
+              </view>
+              <text class="bento-title">{{ localeClass.includes('en') ? 'Pharmacopoeia' : '中国药典' }}</text>
+              <text class="bento-sub">2025年版四部</text>
             </view>
-            <view class="entry" hover-class="is-press" :hover-stay-time="80" @click="openRelations">
-              <text class="entry-title">{{ t('nav.relations') }}</text>
-              <text class="entry-arrow">›</text>
-        </view>
-        </view>
+            <view class="bento-card is-amber" hover-class="is-press" :hover-stay-time="80" @click="openRef">
+              <view class="bento-head">
+                <view class="bento-icon is-amber">☰</view>
+              </view>
+              <text class="bento-title">{{ t('ref.nav') }}</text>
+              <text class="bento-sub">{{ t('ref.eyebrow') }}</text>
+            </view>
+            <view class="bento-card is-violet" hover-class="is-press" :hover-stay-time="80" @click="openRelations">
+              <view class="bento-head">
+                <view class="bento-icon is-violet">⇄</view>
+              </view>
+              <text class="bento-title">{{ t('nav.relations') }}</text>
+              <text class="bento-sub">按关联类型查找</text>
+            </view>
+          </view>
       </view>
         </view>
       </view>
@@ -1055,7 +1120,20 @@ onShareTimeline(() => ({
         <view class="search-main-column">
       <ContentNotice />
       <view v-if="warnings.length && !error" class="home-notice">{{ t('audit.partialCatalog') }}<button class="yb-btn is-ghost" :disabled="catalogBusy" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
-      <view v-if="scope === 'all' || scope === 'service'" class="level-hint muted">{{ t('home.priceHint', { level: levelLabel(hospitalLevel) }) }}</view>
+      <view v-if="scope === 'all' || scope === 'service'" class="quick-level-bar">
+        <text class="quick-level-label">{{ t('home.priceHint', { level: levelLabel(hospitalLevel) }) }}</text>
+        <view class="quick-level-pills">
+          <view
+            v-for="lv in levels"
+            :key="lv"
+            class="quick-level-pill"
+            :class="{ 'is-on': hospitalLevel === lv }"
+            hover-class="is-press"
+            :hover-stay-time="80"
+            @click="switchLevel(lv)"
+          >{{ levelLabel(lv) }}</view>
+        </view>
+      </view>
       <view v-if="scope !== 'all' && scope !== 'spec'" class="filter-toolbar">
         <text class="filter-summary">{{ filterSummary }}</text>
         <button class="filter-trigger" :class="{ 'is-on': filterCount }" hover-class="is-press" @click="openFilters">
@@ -1064,8 +1142,15 @@ onShareTimeline(() => ({
       </view>
       <LoadingBar v-if="specActive && nhcPending" :label="t('guide.loading')" />
       <view v-if="specActive && nhcFailed" class="home-notice spec-search-error">{{ t('home.searchFail') }}<button class="yb-btn is-ghost" @click="nhcHits.length ? loadMoreNhc() : refreshNhc(committed)">{{ t('audit.retry') }}</button></view>
-      <view v-if="loading && !specActive && !remoteRows.length && !labelHits.length" class="muted pad">
-        <LoadingBar :percent="catalogBar" :label="t('home.loadingCatalog')" />
+      <view v-if="(loading || remotePending) && !specActive && !remoteRows.length && !labelHits.length && !pageRows.length">
+        <LoadingBar v-if="loading" :percent="catalogBar" :label="t('home.loadingCatalog')" />
+        <view class="yb-skel-list">
+          <view v-for="n in 4" :key="n" class="yb-skel-card">
+            <view class="yb-skel-line is-title" />
+            <view class="yb-skel-line is-meta" />
+            <view class="yb-skel-line is-price" />
+          </view>
+        </view>
       </view>
       <view v-else-if="(error || remoteError) && !specActive && !remoteRows.length && !labelHits.length" class="muted pad">{{ error || remoteError }}<button class="yb-btn is-ghost" @click="retrySearch">{{ t('audit.retry') }}</button></view>
       <view v-else-if="specActive ? (!specRows.length && !nhcPending && !nhcFailed) : (pageRows.length === 0 && !nhcHits.length && !nhcPending && !labelHits.length && !labelPending && !labelFailed)" class="muted pad">{{ specActive ? (committed ? t('spec.searchEmpty') : t('spec.search')) : committed ? t('home.notFound', { query: committed }) : t('common.none') }}<button v-if="!specActive && filterCount" class="yb-btn is-ghost" @click="openFilters">{{ t('audit.adjustFilters') }}</button></view>
@@ -1079,6 +1164,7 @@ onShareTimeline(() => ({
             <ResultCard
               :item="item"
               :level="hospitalLevel"
+              :query="committed"
               :hops="hopsOf(item)"
               :pharmacopoeia="pharmaByName[item.name] || NO_PHARMA"
               @open="openCard(item)"
@@ -1199,10 +1285,259 @@ onShareTimeline(() => ({
         </view>
       </view>
     </view>
+
+    <view v-if="showTop && !onHome" class="fab-top" hover-class="is-press" :hover-stay-time="80" @click="scrollToTop">↑</view>
   </view>
 </template>
 
 <style lang="scss" scoped>
+/* 现代渐变质感品牌头图 */
+.hero-banner {
+  position: relative;
+  overflow: hidden;
+  padding: 36rpx 32rpx 64rpx;
+  margin-bottom: 0;
+  border-radius: 36rpx;
+  background: var(--yb-hero-gradient);
+  box-shadow: var(--yb-hero-shadow);
+  color: #ffffff;
+}
+.hero-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.hero-orb-1 {
+  top: -70rpx;
+  right: -40rpx;
+  width: 240rpx;
+  height: 240rpx;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 70%);
+}
+.hero-orb-2 {
+  bottom: -90rpx;
+  left: -30rpx;
+  width: 220rpx;
+  height: 220rpx;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.34) 0%, rgba(56, 189, 248, 0) 70%);
+}
+.hero-banner-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+}
+.hero-banner .hero-logo {
+  width: 96rpx;
+  height: 96rpx;
+  padding: 8rpx;
+  box-sizing: border-box;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 10rpx 24rpx rgba(15, 23, 42, 0.2);
+}
+.hero-banner .hero-kicker {
+  color: rgba(224, 242, 254, 0.92);
+  font-size: 22rpx;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.hero-banner .hero-title {
+  margin-top: 6rpx;
+  color: #ffffff;
+  font-size: 38rpx;
+  font-weight: 750;
+  line-height: 1.28;
+}
+.hero-banner-foot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-top: 26rpx;
+}
+.hero-ver-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1rpx solid rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  font-size: 21rpx;
+  font-weight: 600;
+}
+.hero-ver-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 10rpx rgba(74, 222, 128, 0.9);
+}
+.hero-lv-pills {
+  display: inline-flex;
+  padding: 4rpx;
+  border-radius: 999rpx;
+  background: rgba(15, 23, 42, 0.22);
+  border: 1rpx solid rgba(255, 255, 255, 0.18);
+}
+.hero-lv-pill {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 21rpx;
+  font-weight: 600;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.hero-lv-pill.is-on {
+  background: #ffffff;
+  color: #1d4ed8;
+  font-weight: 700;
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.18);
+}
+.search-box.is-overlap {
+  position: relative;
+  z-index: 3;
+  margin-top: -42rpx;
+  margin-left: 12rpx;
+  margin-right: 12rpx;
+}
+.login-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin: 16rpx 0 0;
+  padding: 18rpx 24rpx;
+  border-radius: 24rpx;
+  background: var(--yb-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1rpx solid var(--yb-chip-on-border);
+  box-shadow: var(--yb-card-shadow);
+}
+.login-strip-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--yb-text-2);
+  font-size: 25rpx;
+  font-weight: 600;
+}
+.login-strip-btn {
+  flex: none;
+  padding: 10rpx 24rpx;
+  border-radius: 999rpx;
+  background: var(--yb-hero-gradient);
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+/* 首页双列 Bento 功能宫格 */
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+.bento-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 24rpx 22rpx;
+  border-radius: 28rpx;
+  background: var(--yb-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1rpx solid var(--yb-border);
+  box-shadow: var(--yb-card-shadow);
+  transition: transform 0.14s ease, border-color 0.18s ease;
+}
+.bento-card.is-press { transform: scale(0.97); }
+.bento-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+  margin-bottom: 4rpx;
+}
+.bento-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 18rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+.bento-icon.is-cyan { background: linear-gradient(135deg, #06b6d4, #2563eb); color: #ffffff; }
+.bento-icon.is-blue { background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: #ffffff; }
+.bento-icon.is-indigo { background: linear-gradient(135deg, #6366f1, #4f46e5); color: #ffffff; }
+.bento-icon.is-teal { background: linear-gradient(135deg, #10b981, #0f766e); color: #ffffff; }
+.bento-icon.is-amber { background: linear-gradient(135deg, #f59e0b, #d97706); color: #ffffff; }
+.bento-icon.is-violet { background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #ffffff; }
+.bento-tag {
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--yb-primary-soft);
+  color: var(--yb-primary);
+  font-size: 19rpx;
+  font-weight: 700;
+}
+.bento-title {
+  color: var(--yb-text);
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.bento-sub {
+  color: var(--yb-text-3);
+  font-size: 21rpx;
+  line-height: 1.4;
+}
+
+/* 搜索页快捷医院等级切换条 */
+.quick-level-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin: 16rpx 0 4rpx;
+}
+.quick-level-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--yb-text-3);
+  font-size: 23rpx;
+}
+.quick-level-pills {
+  display: inline-flex;
+  flex: none;
+  padding: 4rpx;
+  border-radius: 999rpx;
+  background: var(--yb-level-track);
+}
+.quick-level-pill {
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  color: var(--yb-text-2);
+  font-size: 22rpx;
+  font-weight: 600;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.quick-level-pill.is-on {
+  background: var(--yb-surface);
+  color: var(--yb-primary);
+  font-weight: 700;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.1);
+}
+
 .scope-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1358,7 +1693,7 @@ onShareTimeline(() => ({
   font-size: 36rpx;
   line-height: 1;
 }
-.search-submit { display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none; min-height: 44px; margin: 0; padding: 14rpx 18rpx; border-radius: 20rpx; background: var(--yb-primary); color: var(--yb-btn-fg); font-size: 25rpx; line-height: 1.5; }
+.search-submit { display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none; min-height: 44px; margin: 0; padding: 14rpx 24rpx; border-radius: 999rpx; background: var(--yb-hero-gradient); color: #ffffff; font-size: 26rpx; font-weight: 700; line-height: 1.5; box-shadow: 0 8rpx 20rpx rgba(37, 99, 235, 0.25); }
 .search-submit::after { border: 0; }
 .search-input.is-tibetan { font-family: 'QhybTibetan', 'Microsoft Himalaya', serif; font-size: 30rpx; }
 .lang-bo .search-submit { line-height: 1.9; }

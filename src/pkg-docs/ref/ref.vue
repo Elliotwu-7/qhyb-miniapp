@@ -227,7 +227,7 @@ const shareTitle = computed(() => {
 
 onShareAppMessage(() => ({
   title: shareTitle.value,
-  path: `/pages/ref/ref${openId.value ? `?ref=${encodeURIComponent(openId.value)}` : ''}`,
+  path: `/pkg-docs/ref/ref${openId.value ? `?ref=${encodeURIComponent(openId.value)}` : ''}`,
 }))
 
 onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ ref: openId.value }) }))

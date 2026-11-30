@@ -48,7 +48,7 @@ const visibleChildren = computed(() => (doc.value?.children || []).slice(0, chil
 const visibleReferences = computed(() => references.value.slice(0, referenceShown.value))
 
 function openDocument(id: number) {
-  uni.navigateTo({ url: `/pages/pharmacopoeia/pharmacopoeia?id=${id}`, fail: () => uni.redirectTo({ url: `/pages/pharmacopoeia/pharmacopoeia?id=${id}` }) })
+  uni.navigateTo({ url: `/pkg-docs/pharmacopoeia/pharmacopoeia?id=${id}`, fail: () => uni.redirectTo({ url: `/pkg-docs/pharmacopoeia/pharmacopoeia?id=${id}` }) })
 }
 async function load(reset = true) {
   let result: Awaited<ReturnType<typeof mpPharmaSearch>>
@@ -123,7 +123,7 @@ onShow(() => {
   uni.setNavigationBarTitle({ title: '中国药典 · 2025' })
 })
 onUnload(() => { generation += 1; pageGeneration += 1 })
-onShareAppMessage(() => ({ title: doc.value?.name || '中国药典 · 2025 四部查询', path: `/pages/pharmacopoeia/pharmacopoeia?${documentId.value ? 'id=' + documentId.value : 'q=' + encodeURIComponent(q.value)}` }))
+onShareAppMessage(() => ({ title: doc.value?.name || '中国药典 · 2025 四部查询', path: `/pkg-docs/pharmacopoeia/pharmacopoeia?${documentId.value ? 'id=' + documentId.value : 'q=' + encodeURIComponent(q.value)}` }))
 </script>
 
 <template>

@@ -9,6 +9,7 @@ import { fitClass } from '../../lib/fit'
 import HopList from '../../components/HopList.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import ReactionBar from '../../components/ReactionBar.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import { auditGroupsOf, fetchHcDetail, fetchItemDetail, relatedOf } from '../../lib/data'
 import { enableShare, shareQuery } from '../../lib/share'
@@ -17,7 +18,8 @@ import { auditRuleText, categoryLabel, drugKindText, hcKindText, localeClass, pa
 import { CatalogVersionMismatch, loadItemSpecs, pinnedCatalogVersion, type NhcSpecItem, type SpecConstituent } from '../../lib/nhcSpec'
 import { mpCatalogItem, mpKgItemSymptoms, mpPharmacopoeia, type KgItemSymptoms, type PharmacopoeiaHit } from '../../lib/api'
 import { decorateHistory, drawerPrice, historyTitle, levelLabel, priceText, sortHistory } from '../../lib/price'
-import { hospitalLevel } from '../../lib/session'
+import { hospitalLevel, setHospitalLevel } from '../../lib/session'
+import type { HospitalLevel } from '../../lib/types'
 import { catalogCached, catalogReady } from '../../lib/store'
 import { catalogBar } from '../../lib/progress'
 import { routeValue } from '../../lib/route'
@@ -56,7 +58,7 @@ watch(
   { immediate: true },
 )
 function openSymptom(word: string) {
-  uni.navigateTo({ url: `/pages/symptom/symptom?q=${encodeURIComponent(word)}` })
+  uni.navigateTo({ url: `/pkg-explore/symptom/symptom?q=${encodeURIComponent(word)}` })
 }
 /** 钉住的目录版本号。解读必须按它取，不能落到现行目录上。 */
 const lang = computed(() => (localeClass.value.indexOf('bo') >= 0 ? 'bo' : localeClass.value.indexOf('en') >= 0 ? 'en' : 'zh'))
@@ -94,7 +96,7 @@ const specVersionText = ref('')
 const pharmaHits = ref<PharmacopoeiaHit[]>([])
 function openPharmacopoeia(id = 0) {
   const query = id ? 'id=' + id : 'q=' + encodeURIComponent(item.value?.name || '')
-  uni.navigateTo({ url: '/pages/pharmacopoeia/pharmacopoeia?' + query })
+  uni.navigateTo({ url: '/pkg-docs/pharmacopoeia/pharmacopoeia?' + query })
 }
 /** 耗材明细（规格、价格、版本沿革）另走一个分片；服务项目和药品这边一直是空的。 */
 const hcDetail = ref<HcDetail | null>(null)
@@ -105,6 +107,16 @@ const auditLinks = shallowRef<HcLink[]>([])
 const auditOpen = ref(false)
 
 /** 标题太长就降一档字号，和卡片同一个分档（见 lib/fit.ts），但缩得少一点。 */
+const levels: HospitalLevel[] = ['L3', 'L2', 'L1']
+function pickLevel(lv: HospitalLevel) {
+  if (hospitalLevel.value === lv) return
+  void setHospitalLevel(lv)
+}
+const payTagClass = computed(() => {
+  const raw = drug.value ? item.value?.payClass : item.value?.payType || item.value?.payClass
+  if (!raw) return ''
+  return raw.includes('甲') ? 'is-a' : raw.includes('乙') ? 'is-b' : 'is-c'
+})
 const nameFit = computed(() => (item.value ? fitClass(ctSoft(item.value.name)) : ''))
 const drug = computed(() => isDrug(item.value))
 const consumable = computed(() => isConsumable(item.value))
@@ -304,18 +316,18 @@ function copyText(text: string) {
 function openGraph() {
   const cur = item.value
   if (!cur) return
-  uni.navigateTo({ url: `/pages/graph/graph?id=${encodeURIComponent(cur.id)}` })
+  uni.navigateTo({ url: `/pkg-explore/graph/graph?id=${encodeURIComponent(cur.id)}` })
 }
 
 function openGuide() {
   const cur = item.value
   if (!cur) return
-  uni.navigateTo({ url: `/pages/guide/guide?id=${encodeURIComponent(cur.id)}` })
+  uni.navigateTo({ url: `/pkg-docs/guide/guide?id=${encodeURIComponent(cur.id)}` })
 }
 
 /** 规范页一次只讲一条，所以多条时也直接进规范页，不绕道关联网络。 */
 function openSpec(code: string) {
-  uni.navigateTo({ url: `/pages/spec/spec?code=${encodeURIComponent(code)}` })
+  uni.navigateTo({ url: `/pkg-docs/spec/spec?code=${encodeURIComponent(code)}` })
 }
 
 /** 组成项目这一行的第二行字：规范名和版本，或「暂无技术规范」。 */
@@ -355,7 +367,7 @@ async function retrySpecs() {
 function openLabel() {
   const cur = item.value
   if (!cur) return
-  uni.navigateTo({ url: `/pages/label/label?drug=${encodeURIComponent(cur.id)}&name=${encodeURIComponent(cur.name)}` })
+  uni.navigateTo({ url: `/pkg-docs/label/label?drug=${encodeURIComponent(cur.id)}&name=${encodeURIComponent(cur.name)}` })
 }
 
 onShow(() => {
@@ -608,7 +620,14 @@ onShareTimeline(() => {
       <!-- 条目预览先到而分片随后失败时，item 仍然存在；也要把错误放在详情页里，
            否则原来的「仅 !item 显示 error」会让耗材正文悄悄变成空白。 -->
       <view v-if="error || detailError || catalogWarnings" class="home-notice">{{ error || (detailError ? t('detail.loadFail') : t('audit.partialCatalog')) }}<button class="yb-btn is-ghost" :disabled="loading" @click="loadDetail">{{ t('audit.retry') }}</button></view>
-      <view class="drawer-head">
+      <view class="drawer-head detail-hero-card">
+        <view class="detail-head-badges">
+          <text v-if="!drug && !consumable && item.cat1" class="detail-cat-pill">{{ categoryLabel(item.cat1) }}</text>
+          <text v-else-if="drug && item.kind" class="detail-cat-pill">{{ drugKindText(item.kind) }}</text>
+          <text v-else-if="consumable && item.hcKind" class="detail-cat-pill">{{ hcKindText(item.hcKind) }}</text>
+          <text v-if="payTagClass" class="pay-pill" :class="payTagClass">{{ payLabel(drug ? item.payClass : (item.payType || item.payClass)) }}</text>
+          <text v-if="item.code" class="detail-code-pill" hover-class="is-press" :hover-stay-time="80" @click="copyCode">{{ item.code }} · 复制</text>
+        </view>
         <view class="name" :class="[nameFit, { 'is-stopped': !drug && stopped }]"><text>{{ ctSoft(item.name) }}</text><text v-if="isLimitedDrug(item)" class="limit-badge">{{ t('common.limitedShort') }}</text></view>
         <template v-if="drug">
           <view v-if="item.paid === false" class="banner banner-stop">
@@ -629,8 +648,6 @@ onShareTimeline(() => {
             <text class="t">{{ t('hc.status.pending') }}</text>
             <text class="s">{{ ct(item.remark) }}</text>
           </view>
-          <!-- 耗材的价格不是「现行/未执行」那套：挂网价、企业报价、其他省份参考价
-               都是采购价，报出来必须带口径。 -->
           <view v-if="item.hcPrice" class="hc-head-price">
             <text class="hc-price-label">{{ hcPriceLabel ? t(`hc.price.${hcPriceLabel}`) : '' }}</text>
             <text class="hc-price-value">{{ item.hcPrice }}</text>
@@ -663,8 +680,20 @@ onShareTimeline(() => {
             <view class="price-blocked">{{ t('detail.nowBlocked') }}</view>
             <view class="current-price is-next">{{ t('detail.futurePrice', { date: ct(item.executeAt), price: drawerPrice(livePrice, note), level: levelLabel(hospitalLevel) }) }}</view>
           </view>
-          <view v-else class="current-price" :class="{ 'is-dead': stopped }">
-            {{ stopped ? t('detail.beforeStopPrice') : t('detail.livePrice') }}：{{ drawerPrice(stopped ? priceByLevel(item, hospitalLevel) : livePrice, note) }}（{{ levelLabel(hospitalLevel) }}）
+          <view v-else class="price-matrix">
+            <view
+              v-for="lv in levels"
+              :key="lv"
+              class="price-cell"
+              :class="{ 'is-on': hospitalLevel === lv, 'is-dead': stopped }"
+              hover-class="is-press"
+              :hover-stay-time="80"
+              @click="pickLevel(lv)"
+            >
+              <text class="price-cell-lv">{{ levelLabel(lv) }}</text>
+              <text class="price-cell-val">{{ drawerPrice(priceByLevel(item, lv), note) }}</text>
+              <text v-if="item.unit" class="price-cell-unit">/{{ ct(item.unit) }}</text>
+            </view>
           </view>
         </template>
       </view>
@@ -1009,8 +1038,14 @@ onShareTimeline(() => {
         <view v-if="auditOneSided" class="muted">{{ t('audit.oneSided', { count: auditOneSided }) }}</view>
       </view>
 
-      <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="openGraph">{{ t('detail.graph') }}</view>
-      <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="copyCode">{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</view>
+      <view class="surface detail-react-card">
+        <ReactionBar :item="item" />
+      </view>
+
+      <view class="detail-action-row">
+        <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="openGraph">{{ t('detail.graph') }}</view>
+        <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="copyCode">{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</view>
+      </view>
     </view>
     <!-- 前三个分支都没命中（条目不在加载也不在报错，或条目在但三类内容都没算出）时，
          这里必须显式报错：再往下没有分支，落空就是整页空白。 -->
@@ -1023,7 +1058,92 @@ onShareTimeline(() => {
 .drawer-block {
   display: flex;
   flex-direction: column;
-  gap: 32rpx;
+  gap: 24rpx;
+}
+.detail-hero-card {
+  padding: 28rpx;
+  border-radius: 32rpx;
+  background: var(--yb-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1rpx solid var(--yb-glass-border);
+  box-shadow: var(--yb-card-shadow);
+}
+.detail-head-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10rpx;
+  margin-bottom: 14rpx;
+}
+.detail-cat-pill {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--yb-primary-soft);
+  color: var(--yb-primary);
+  font-size: 21rpx;
+  font-weight: 700;
+}
+.detail-code-pill {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--yb-level-track);
+  color: var(--yb-text-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 21rpx;
+}
+.price-matrix {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12rpx;
+  margin-top: 20rpx;
+}
+.price-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18rpx 10rpx;
+  border-radius: 22rpx;
+  background: var(--yb-bg);
+  border: 2rpx solid transparent;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.14s ease;
+}
+.price-cell.is-on {
+  border-color: var(--yb-primary);
+  background: var(--yb-primary-soft);
+}
+.price-cell-lv {
+  color: var(--yb-text-3);
+  font-size: 21rpx;
+  font-weight: 600;
+}
+.price-cell.is-on .price-cell-lv {
+  color: var(--yb-primary);
+}
+.price-cell-val {
+  margin-top: 6rpx;
+  color: var(--yb-now);
+  font-size: 32rpx;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.price-cell.is-dead .price-cell-val {
+  color: var(--yb-stopped-title);
+  text-decoration: line-through;
+}
+.price-cell-unit {
+  margin-top: 2rpx;
+  color: var(--yb-text-3);
+  font-size: 19rpx;
+}
+.detail-react-card {
+  padding: 12rpx 20rpx;
+}
+.detail-action-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16rpx;
 }
 .merge-row {
   margin-top: 8rpx;
@@ -1052,8 +1172,8 @@ onShareTimeline(() => {
   margin-left: 12rpx;
   padding: 0 10rpx;
   border-radius: 9rpx;
-  background: #fff0d2;
-  color: #b45309;
+  background: var(--yb-badge-limit-bg);
+  color: var(--yb-badge-limit-fg);
   font-size: 22rpx;
   font-weight: 800;
   line-height: 38rpx;
@@ -1255,8 +1375,8 @@ onShareTimeline(() => {
   flex: none;
   padding: 2rpx 10rpx;
   border-radius: 8rpx;
-  background: #e0f2fe;
-  color: #0369a1;
+  background: var(--yb-badge-hc-bg);
+  color: var(--yb-badge-hc-fg);
   font-size: 21rpx;
 }
 .audit-row {

@@ -5,6 +5,7 @@ import DrugLabel from '../../components/DrugLabel.vue'
 import ContentNotice from '../../components/ContentNotice.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import YbIcon from '../../components/YbIcon.vue'
 import { useContentTranslation } from '../../lib/content'
@@ -76,6 +77,7 @@ onShareTimeline(() => ({title:`${ct(name.value)} ${t('nav.label')}`.trim(),query
         <text>{{ t('library.browse') }}</text>
         <YbIcon name="chevron-right" :size="26" />
       </button>
+    <AdNativeCard placement="detail" />
     <SiteFoot />
   </view>
 </template>

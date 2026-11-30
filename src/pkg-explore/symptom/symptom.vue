@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { onLoad, onShow, onUnload, onReachBottom } from '@dcloudio/uni-app'
 import { mpKgSymptomLabs, type KgSymptomLab } from '../../lib/api'
 import HomePill from '../../components/HomePill.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import LoadingBar from '../../components/LoadingBar.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
@@ -181,6 +182,7 @@ function tierTag(row: KgSymptomLab) {
       <view class="note-body">{{ t('kg.disclaimer') }}</view>
     </view>
 
+    <AdNativeCard placement="search" />
     <SiteFoot />
   </view>
 </template>

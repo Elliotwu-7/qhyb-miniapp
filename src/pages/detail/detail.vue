@@ -9,10 +9,13 @@ import { fitClass } from '../../lib/fit'
 import HopList from '../../components/HopList.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import PolicySheet from '../../components/PolicySheet.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import ReactionBar from '../../components/ReactionBar.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import YbIcon from '../../components/YbIcon.vue'
 import { auditGroupsOf, fetchHcDetail, fetchItemDetail, relatedOf } from '../../lib/data'
+import { formatPolicyDateLabel, primaryPolicyForEvent, resolveItemPolicies, type PolicyDoc } from '../../lib/policy'
 import { enableShare, shareQuery } from '../../lib/share'
 import { findParentItem, mergeAtNote, resolveGuide } from '../../lib/guide'
 import { auditRuleText, categoryLabel, drugKindText, hcKindText, localeClass, payLabel, pharmacopoeiaText, t } from '../../lib/i18n'
@@ -269,8 +272,9 @@ const mergeNames = computed(() => {
 })
 
 const historyRows = computed(() => {
-  if (!item.value || !detail.value?.history?.length) return { shown: [], extra: 0 }
-  const decorated = decorateHistory(detail.value.history, item.value, (name) => byNameMap.value.get(name))
+  if (!item.value) return { shown: [], extra: 0 }
+  const raw = detail.value?.history || []
+  const decorated = decorateHistory(raw, item.value, (name) => byNameMap.value.get(name), (id) => byIdMap.value.get(id))
   const originals = decorated.filter((row) => row.event.startsWith('原'))
   const mains = decorated.filter((row) => !row.event.startsWith('原'))
   const shownOriginals = histOpen.value || originals.length <= 4 ? originals : originals.slice(0, 3)
@@ -279,6 +283,26 @@ const historyRows = computed(() => {
     extra: originals.length > 4 && !histOpen.value ? originals.length - 3 : 0,
   }
 })
+
+/** 本条目全部政策文件来源（统一格式 XXXX年XX号文件，可点击查看详情）。 */
+const itemPolicies = computed<PolicyDoc[]>(() => {
+  if (!item.value) return []
+  return resolveItemPolicies(item.value, detail.value?.history || [])
+})
+const policySheetOpen = ref(false)
+const activePolicyDoc = ref<PolicyDoc | null>(null)
+function openPolicyDoc(doc: PolicyDoc | null) {
+  if (!doc) return
+  activePolicyDoc.value = doc
+  policySheetOpen.value = true
+}
+function closePolicySheet() {
+  policySheetOpen.value = false
+  activePolicyDoc.value = null
+}
+function eventPolicy(at: string): PolicyDoc | null {
+  return primaryPolicyForEvent(at, item.value)
+}
 
 function findByName(name: string) {
   return byNameMap.value.get(name)
@@ -760,6 +784,28 @@ onShareTimeline(() => {
             </view>
           </view>
         </template>
+
+        <!-- 数据来源（统一格式 XXXX年XX号文件，点击可查看文件详情与文号） -->
+        <view v-if="itemPolicies.length" class="hero-policy-bar">
+          <view class="hero-policy-label">
+            <YbIcon name="file-text" :size="22" />
+            <text>文件依据</text>
+          </view>
+          <view class="hero-policy-pills">
+            <view
+              v-for="doc in itemPolicies"
+              :key="doc.id"
+              class="policy-pill"
+              role="button"
+              hover-class="is-press"
+              :hover-stay-time="70"
+              @click="openPolicyDoc(doc)"
+            >
+              <text>{{ doc.label }}</text>
+              <YbIcon name="chevron-right" :size="18" />
+            </view>
+          </view>
+        </view>
       </view>
 
       <!-- 宽屏右侧悬浮栏 -->
@@ -786,6 +832,15 @@ onShareTimeline(() => {
         <view v-if="item.unit" class="detail-side-row"><text>{{ t('detail.unit') }}</text><text>{{ ct(item.unit) }}</text></view>
         <view v-if="item.executeAt" class="detail-side-row"><text>{{ t('detail.executeAt') }}</text><text>{{ ct(item.executeAt) }}</text></view>
         <view v-if="item.stopAt" class="detail-side-row"><text>{{ t('detail.stopAt') }}</text><text class="is-danger">{{ ct(item.stopAt) }}</text></view>
+        <view v-if="itemPolicies.length" class="detail-side-row is-col">
+          <text>文件依据</text>
+          <view class="side-policy-list">
+            <view v-for="doc in itemPolicies" :key="doc.id" class="policy-pill is-sm" @click="openPolicyDoc(doc)">
+              <text>{{ doc.label }}</text>
+              <YbIcon name="chevron-right" :size="16" />
+            </view>
+          </view>
+        </view>
         <view class="detail-side-actions">
           <view v-if="!drug && !consumable" class="yb-btn detail-side-btn" hover-class="is-press" :hover-stay-time="70" @click="openGuide">
             <YbIcon name="layers" :size="20" />
@@ -1138,30 +1193,43 @@ onShareTimeline(() => {
         <view v-if="hcMore(hcCodeRows, 'codes', 12)" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="hcToggle('codes')">{{ hcMore(hcCodeRows, 'codes', 12) }}</view>
       </view>
 
-      <!-- 10. 调价历史时间线 -->
+      <!-- 10. 调价历史时间线（自动补全合并原项目与改用后继价格，带可点击政策文件依据） -->
       <view v-if="!drug && !consumable" class="detail-card">
         <view class="card-head">
           <view class="card-head-left">
             <YbIcon name="clock" :size="24" />
             <text class="card-title">{{ t('detail.priceHistory') }}</text>
           </view>
+          <text v-if="historyRows.shown.length" class="card-count-pill">{{ historyRows.shown.length + historyRows.extra }} 条</text>
         </view>
-        <view v-if="detailError" class="note-sub">{{ t('detail.historyFail') }}</view>
-        <view v-else-if="!detail" class="note-sub">{{ t('detail.historyLoading') }}<LoadingBar inline /></view>
-        <view v-else-if="!detail.history.length" class="note-sub">{{ t('detail.historyEmpty') }}</view>
+        <view v-if="detailError && !historyRows.shown.length" class="note-sub">{{ t('detail.historyFail') }}</view>
+        <view v-else-if="!detail && !historyRows.shown.length" class="note-sub">{{ t('detail.historyLoading') }}<LoadingBar inline /></view>
+        <view v-else-if="!historyRows.shown.length" class="note-sub">{{ t('detail.historyEmpty') }}</view>
         <view v-else class="history-list">
           <view v-for="(row, i) in historyRows.shown" :key="`${row.event}-${row.at}-${i}`" class="history-item" :class="`is-${row.kind}`">
             <view class="history-dot" />
             <view class="history-top">
-              <text class="ht">{{ ct(historyTitle(row)) }}</text>
-              <text class="at">{{ ct(row.at) || t('common.current') }}</text>
+              <text
+                class="ht"
+                :class="{ 'is-jump': Boolean(row.refId) }"
+                @click="row.refId && openItem(row.refId)"
+              >{{ ct(historyTitle(row)) }}<text v-if="row.refId" class="ht-arrow"> ›</text></text>
+              <text class="at">{{ ct(formatPolicyDateLabel(row.at)) || t('common.current') }}</text>
             </view>
             <view class="history-prices">
               {{ t('detail.historyPrices', { l3: priceText(row.priceL3, note), l2: priceText(row.priceL2, note), l1: priceText(row.priceL1, note), pay: row.payType ? ` · ${payLabel(row.payType)}` : '' }) }}
             </view>
+            <view v-if="eventPolicy(row.at)" class="history-policy-row">
+              <view class="policy-pill is-xs" hover-class="is-press" :hover-stay-time="70" @click.stop="openPolicyDoc(eventPolicy(row.at))">
+                <YbIcon name="file-text" :size="18" />
+                <text>{{ eventPolicy(row.at)?.label }}</text>
+                <YbIcon name="chevron-right" :size="16" />
+              </view>
+            </view>
           </view>
         </view>
         <view v-if="historyRows.extra" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="histOpen = true">{{ t('detail.expandHistory', { count: historyRows.extra }) }}</view>
+        <view v-else-if="histOpen" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="histOpen = false">{{ t('hc.detail.less') }}</view>
       </view>
 
       <!-- 11. 医保智能审核规则 -->
@@ -1196,6 +1264,9 @@ onShareTimeline(() => {
       <view class="detail-card detail-react-card">
         <ReactionBar :item="item" />
       </view>
+
+      <!-- 13. 详情页克制原生模板广告（位于评价条下方，失败或关闭自动无痕折叠） -->
+      <AdNativeCard placement="detail" />
     </view>
 
     <!-- 兜底错误态 -->
@@ -1204,6 +1275,7 @@ onShareTimeline(() => {
       <view class="yb-btn is-ghost state-retry" hover-class="is-press" :hover-stay-time="70" @click="loadDetail">{{ t('audit.retry') }}</view>
     </view>
 
+    <PolicySheet :open="policySheetOpen" :doc="activePolicyDoc" :docs="itemPolicies" @close="closePolicySheet" />
     <SiteFoot />
   </view>
 </template>
@@ -1436,6 +1508,74 @@ onShareTimeline(() => {
 
 .hero-meta-v.is-danger {
   color: var(--yb-danger);
+}
+
+/* 可点击政策文件依据条 */
+.hero-policy-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  margin-top: 20rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid var(--yb-border);
+}
+
+.hero-policy-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  color: var(--yb-text-4);
+  font-size: 21rpx;
+  font-weight: 600;
+}
+
+.hero-policy-pills,
+.side-policy-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.policy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--yb-primary-soft);
+  border: 1rpx solid var(--yb-chip-on-border);
+  color: var(--yb-primary);
+  font-size: 22rpx;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.policy-pill.is-xs {
+  padding: 4rpx 12rpx;
+  font-size: 20rpx;
+}
+
+.policy-pill.is-sm {
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.history-policy-row {
+  margin-top: 8rpx;
+}
+
+.ht.is-jump {
+  color: var(--yb-primary);
+}
+
+.ht-arrow {
+  opacity: 0.7;
+}
+
+.detail-side-row.is-col {
+  flex-direction: column;
+  gap: 8px;
 }
 
 /* 耗材 Hero 价格盒 */

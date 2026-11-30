@@ -4,6 +4,7 @@ import { onLoad, onShareAppMessage, onShareTimeline, onShow, onUnload } from '@d
 import ContentNotice from '../../components/ContentNotice.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import YbIcon from '../../components/YbIcon.vue'
 import { mpRefItem, mpRefMeta, mpRefSearch, type RefItem, type RefMeta, type RefMetaDataset } from '../../lib/api'
@@ -370,6 +371,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ ref: openI
       <view class="ref-note">{{ t('ref.aboutBody') }}</view>
       <view v-if="meta && meta.withheldNote" class="ref-note">{{ meta.withheldNote }}</view>
     </view>
+    <AdNativeCard placement="search" />
     <SiteFoot />
   </view>
 </template>

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import HomePill from '../../components/HomePill.vue'
 import GuideBlock from '../../components/GuideBlock.vue'
@@ -128,6 +129,7 @@ onShow(() => applyChrome())
         <view class="muted guide-spec-note">{{ t('spec.itemsNote') }}</view>
       </view>
     </template>
+    <AdNativeCard placement="detail" />
     <SiteFoot />
   </view>
 </template>

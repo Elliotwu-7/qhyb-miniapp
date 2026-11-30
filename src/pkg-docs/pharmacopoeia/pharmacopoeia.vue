@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { onLoad, onShow, onReachBottom, onShareAppMessage, onUnload } from '@dcloudio/uni-app'
 import HomePill from '../../components/HomePill.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import YbIcon from '../../components/YbIcon.vue'
 import { mpPharmaDocument, mpPharmaPage, mpPharmaSearch, mpPharmaStats, type PharmaDocument, type PharmaEntry } from '../../lib/api'
@@ -239,6 +240,7 @@ onShareAppMessage(() => ({ title: doc.value?.name || '中国药典 · 2025 四�
 
     <view v-if="busy" class="muted pad">正在读取药典…</view>
     <view v-if="error" class="surface pharma-error">{{ error }}<button class="yb-btn is-ghost pharma-more" @click="documentId ? readDocument() : load(entries.length === 0)">重试</button></view>
+    <AdNativeCard placement="search" />
     <SiteFoot />
   </view>
 </template>

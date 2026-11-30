@@ -2,8 +2,10 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import YbIcon from '../../components/YbIcon.vue'
+import { effectiveQuotaOf, grantLocalAdBonus, playRewardedVideo, resolveRewardedUnit } from '../../lib/ads'
 import { failMessage } from '../../lib/fail'
 import { ensureTibetanFont } from '../../lib/font'
 import { locale, localeClass, setLocale, t, type AppLocale } from '../../lib/i18n'
@@ -33,10 +35,7 @@ const levels: HospitalLevel[] = ['L3', 'L2', 'L1']
 const adBusy = ref(false)
 const checkinBusy = ref(false)
 const accountBusy = ref(false)
-// 广告实例只建一次：每次点击都新建会在微信里堆出多个监听。
-// 广告位 id 随用户资料异步到达，所以第一次点「看广告」时才建。
-let rewardedAd: UniNamespace.RewardedVideoAdContext | null = null
-let rewardedUnit = ''
+const quotaTick = ref(0)
 
 const languages: Array<{ value: AppLocale; label: string }> = [
   { value: 'zh', label: '中文' },
@@ -63,11 +62,15 @@ const cardClass = computed(() => `is-${member.value.tier}`)
 const sinceText = computed(() => formatMemberSince(member.value.since))
 const progressPct = computed(() => Math.round(member.value.progress * 100))
 const hint = computed(() => nextHint(member.value))
-const unlimited = computed(() => quota.value?.limitsEnabled === false)
-const remaining = computed(() => unlimited.value ? t('me.unlimited') : quota.value?.remaining ?? 0)
-// 只有服务端确实配了广告位才出「看广告」按钮；奖励次数也取服务端配置，不写死默认值
-const adUnit = computed(() => profile.value?.ads?.rewarded?.unitId || '')
-const adBonus = computed(() => Number(quota.value?.adBonus) || 0)
+const effectiveQuota = computed(() => {
+  void quotaTick.value
+  return effectiveQuotaOf(profile.value)
+})
+const unlimited = computed(() => effectiveQuota.value.unlimited)
+const remaining = computed(() => unlimited.value ? t('me.unlimited') : effectiveQuota.value.remaining)
+// 已配置不限次数的用户不打扰；其余受限用户一律提供激励视频（adunit-cf3def0a6208c346）看视频加次数
+const adUnit = computed(() => resolveRewardedUnit(profile.value))
+const adBonus = computed(() => effectiveQuota.value.adBonus)
 const showAdButton = computed(() => !unlimited.value && Boolean(adUnit.value) && adBonus.value > 0)
 const displayName = computed(() => profile.value?.nickname || member.value.label)
 
@@ -136,53 +139,24 @@ async function onCancel() {
   }
 }
 
-function showRewarded(): Promise<void> {
-  const unitId = adUnit.value
-  if (!unitId) return Promise.reject(new Error(t('me.adMissing')))
-  if (!rewardedAd || rewardedUnit !== unitId) {
-    rewardedAd = uni.createRewardedVideoAd({ adUnitId: unitId })
-    rewardedUnit = unitId
-  }
-  const ad = rewardedAd
-  const { promise, resolve, reject } = Promise.withResolvers<void>()
-  let settled = false
-  const finish = (ok: boolean, message: string) => {
-    if (settled) return
-    settled = true
-    ad.offClose(onClose)
-    ad.offError(onError)
-    if (ok) resolve()
-    else reject(new Error(message))
-  }
-  const onClose = (res: { isEnded?: boolean }) => {
-    finish(Boolean(res?.isEnded), t('me.adMustFinish'))
-  }
-  const onError = (err: { errMsg?: string }) => {
-    finish(false, err?.errMsg || t('me.adLoadFail'))
-  }
-  ad.onClose(onClose)
-  ad.onError(onError)
-  // 先直接展示缓存好的广告；没缓存时再拉取一次重试。
-  ad.show().catch(() => {
-    ad.load()
-      .then(() => ad.show())
-      .catch((err: { errMsg?: string }) => {
-        finish(false, err?.errMsg || t('me.adPlayFail'))
-      })
-  })
-  return promise
-}
-
 async function onWatchAd() {
   if (adBusy.value || sessionBusy.value) return
   if (!adUnit.value) return
   adBusy.value = true
   // next 声明在 try 外面：块里的 const 降级成 ES5 会提升成 var，见 README
   let next: Awaited<ReturnType<typeof claimAdReward>> | null = null
+  let granted = 0
   try {
-    await showRewarded()
-    next = await claimAdReward()
-    uni.showToast({ title: t('me.adAdded', { count: next.granted || next.quota?.adBonus || 0 }), icon: 'success' })
+    await playRewardedVideo(adUnit.value)
+    grantLocalAdBonus(adBonus.value)
+    quotaTick.value += 1
+    try {
+      next = await claimAdReward()
+    } catch {
+      next = null
+    }
+    granted = next?.granted || next?.quota?.adBonus || adBonus.value
+    uni.showToast({ title: t('me.adAdded', { count: granted }), icon: 'success' })
   } catch (err) {
     uni.showToast({ title: failMessage(err, t('me.adFail')), icon: 'none' })
   } finally {
@@ -265,7 +239,7 @@ onShareTimeline(() => ({
           <view class="member-bar">
             <view class="fill" :style="{ width: progressPct + '%' }" />
           </view>
-          <view class="member-hint">{{ hint }}<text v-if="quota && !unlimited"> · {{ t('me.todayQuota', { used: quota.dailyUsed, limit: quota.dailyLimit }) }}<text v-if="showAdButton"> · {{ t('me.adExtra', { count: quota.extra }) }}</text></text></view>
+          <view class="member-hint">{{ hint }}<text v-if="!unlimited"> · {{ t('me.todayQuota', { used: effectiveQuota.dailyUsed, limit: effectiveQuota.dailyLimit }) }}<text v-if="effectiveQuota.extra > 0"> · {{ t('me.adExtra', { count: effectiveQuota.extra }) }}</text></text></view>
         </view>
 
         <view v-if="sessionError" class="warn">{{ sessionError }}</view>
@@ -356,6 +330,7 @@ onShareTimeline(() => ({
       </view>
     </view>
 
+    <AdNativeCard placement="detail" />
     <SiteFoot />
   </view>
 </template>

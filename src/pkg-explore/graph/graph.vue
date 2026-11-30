@@ -3,9 +3,13 @@ import { computed, nextTick, ref, watch } from 'vue'
 import ContentNotice from '../../components/ContentNotice.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import SearchTermsNotice from '../../components/SearchTermsNotice.vue'
 import YbIcon from '../../components/YbIcon.vue'
+import { drawerPrice } from '../../lib/price'
+import { hospitalLevel } from '../../lib/session'
+import { priceByLevel } from '../../lib/status'
 import { loadSearchTerms, searchTermRevision } from '../../lib/search-terms'
 import { useContentTranslation, contentRevision } from '../../lib/content'
 import { tibetanFontReady } from '../../lib/font'
@@ -96,6 +100,7 @@ function replayRelated() {
 }
 const graphQuery = ref('')
 const tibetanQuery = computed(() => /[\u0f00-\u0fff]/.test(graphQuery.value))
+const activeRel = ref('')
 const legendRelations = ['spec', 'name', 'audit', 'indication', 'consumable', 'hcclass', 'class', 'text']
 
 type Node = GraphData['nodes'][number]
@@ -186,36 +191,44 @@ const dark = computed(() => themeMode.value === 'dark')
 const palette = computed(() =>
   dark.value
     ? {
-        surface: '#171e2b',
-        text: '#eef2f8',
-        muted: '#9aa6b8',
-        border: '#334056',
-        primary: '#8ba8ff',
-        primarySoft: '#263760',
-        service: '#314057',
-        serviceStroke: '#71809a',
-        spec: '#8b93ff',
-        specStroke: '#0f1522',
-        hc: '#22b8d8',
-        hcStroke: '#0f1522',
-        grid: '#253044',
-        labelBg: '#202a3b',
+        surface: '#0f172a',
+        surfaceGlow: 'rgba(59, 130, 246, 0.14)',
+        text: '#f1f5f9',
+        muted: '#94a3b8',
+        border: 'rgba(148, 163, 184, 0.22)',
+        primary: '#60a5fa',
+        primarySoft: 'rgba(59, 130, 246, 0.22)',
+        service: '#1e293b',
+        serviceStroke: '#60a5fa',
+        spec: '#818cf8',
+        specStroke: '#0f172a',
+        hc: '#2dd4bf',
+        hcStroke: '#0f172a',
+        dot: 'rgba(148, 163, 184, 0.16)',
+        orbit: 'rgba(96, 165, 250, 0.14)',
+        labelBg: 'rgba(20, 30, 48, 0.92)',
+        labelBorder: 'rgba(148, 163, 184, 0.26)',
+        edgePillBg: 'rgba(15, 23, 42, 0.88)',
       }
     : {
-        surface: '#ffffff',
-        text: '#1a1d26',
-        muted: '#697386',
-        border: '#dfe5ee',
-        primary: '#2660ff',
-        primarySoft: '#edf2ff',
-        service: '#e9eef7',
-        serviceStroke: '#9aa8bd',
+        surface: '#f8fbff',
+        surfaceGlow: 'rgba(37, 99, 235, 0.08)',
+        text: '#0f172a',
+        muted: '#64748b',
+        border: 'rgba(15, 23, 42, 0.09)',
+        primary: '#2563eb',
+        primarySoft: '#eef4ff',
+        service: '#eff6ff',
+        serviceStroke: '#3b82f6',
         spec: SPEC_COLOR,
         specStroke: '#ffffff',
         hc: HC_COLOR,
         hcStroke: '#ffffff',
-        grid: '#edf1f6',
-        labelBg: '#ffffff',
+        dot: 'rgba(100, 116, 139, 0.18)',
+        orbit: 'rgba(37, 99, 235, 0.1)',
+        labelBg: 'rgba(255, 255, 255, 0.94)',
+        labelBorder: 'rgba(15, 23, 42, 0.09)',
+        edgePillBg: 'rgba(255, 255, 255, 0.9)',
       },
 )
 
@@ -300,10 +313,41 @@ const selectedLinks = computed(() => {
   return rows
 })
 
+const relChips = computed(() => {
+  const counts = new Map<string, number>()
+  selectedLinks.value.forEach((row) => {
+    counts.set(row.rel, (counts.get(row.rel) || 0) + 1)
+  })
+  const out: Array<{ rel: string; label: string; count: number; color: string }> = []
+  legendRelations.forEach((rel) => {
+    const count = counts.get(rel) || 0
+    if (count > 0) out.push({ rel, label: edgeRelText(rel), count, color: REL_COLOR[rel] || '#64748b' })
+  })
+  return out
+})
+
+const filteredSelectedLinks = computed(() => {
+  if (!activeRel.value) return selectedLinks.value
+  return selectedLinks.value.filter((row) => row.rel === activeRel.value)
+})
+
 const visibleSelectedLinks = computed(() =>
-  showAllLinks.value ? selectedLinks.value : selectedLinks.value.slice(0, MAX_VISIBLE_LINKS),
+  showAllLinks.value ? filteredSelectedLinks.value : filteredSelectedLinks.value.slice(0, MAX_VISIBLE_LINKS),
 )
-const hiddenSelectedLinks = computed(() => Math.max(0, selectedLinks.value.length - MAX_VISIBLE_LINKS))
+const hiddenSelectedLinks = computed(() => Math.max(0, filteredSelectedLinks.value.length - MAX_VISIBLE_LINKS))
+
+const selectedPriceSummary = computed(() => {
+  const cur = selectedItem.value
+  if (!cur || isDrug(cur) || isSpec(cur)) return ''
+  if (isConsumable(cur)) return cur.hcPrice || ''
+  return drawerPrice(priceByLevel(cur, hospitalLevel.value))
+})
+
+function toggleRelFilter(rel: string) {
+  activeRel.value = activeRel.value === rel ? '' : rel
+  showAllLinks.value = false
+  draw()
+}
 
 /** 技术规范和医保智能审核规则都是原文对应，不是推断，别跟着别的边一起标「推断关系」。 */
 function relatedRel(row: { rel: string; spec: boolean; page: number }) {
@@ -316,6 +360,17 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value))
 }
 
+function traceRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number) {
+  const r = Math.min(radius, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.arcTo(x + w, y, x + w, y + h, r)
+  ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r)
+  ctx.arcTo(x, y, x + w, y, r)
+  ctx.closePath()
+}
+
 function draw() {
   const ctx = ctxRef.value as CanvasRenderingContext2D | null
   const canvas = canvasRef.value as { width: number; height: number } | null
@@ -324,73 +379,149 @@ function draw() {
   const h = sizeRef.value.h
   const zoom = viewRef.value.zoom
   const p = palette.value
-  // 每次都从 dpr 变换重来，不假设画布上留着什么：initCanvas 在 H5 上实测会被调多次
-  // （onLoad 触发多次），每次都拿同一个 context，谁少配平一次 save/restore，残留的
-  // 变换就会带到下一张图上。变换只在 draw 里铺，initCanvas 不碰。
+  const filterRel = activeRel.value
   ctx.setTransform(dprRef.value, 0, 0, dprRef.value, 0, 0)
   ctx.globalAlpha = 1
   ctx.clearRect(0, 0, w, h)
   ctx.fillStyle = p.surface
   ctx.fillRect(0, 0, w, h)
 
+  // 柔和星云径向氛围光
+  const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 10, w * 0.5, h * 0.45, Math.max(w, h) * 0.68)
+  bgGrad.addColorStop(0, p.surfaceGlow)
+  bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)')
+  ctx.fillStyle = bgGrad
+  ctx.fillRect(0, 0, w, h)
+
   ctx.save()
   ctx.translate(w / 2 + viewRef.value.x, h / 2 + viewRef.value.y)
   ctx.scale(zoom, zoom)
 
+  // 极简点阵底纹（替代传统死板方格线）
   const reach = Math.max(w, h) / zoom + 60
-  ctx.strokeStyle = p.grid
-  ctx.lineWidth = 1 / zoom
-  ctx.globalAlpha = 0.5
-  let gx = -reach
+  const dotStep = 34
+  const startX = Math.floor(-reach / dotStep) * dotStep
+  const startY = Math.floor(-reach / dotStep) * dotStep
+  ctx.fillStyle = p.dot
+  let gx = startX
+  let gy = startY
   while (gx <= reach) {
-    ctx.beginPath()
-    ctx.moveTo(gx, -reach)
-    ctx.lineTo(gx, reach)
-    ctx.stroke()
-    gx += 48
-  }
-  let gy = -reach
-  while (gy <= reach) {
-    ctx.beginPath()
-    ctx.moveTo(-reach, gy)
-    ctx.lineTo(reach, gy)
-    ctx.stroke()
-    gy += 48
+    gy = startY
+    while (gy <= reach) {
+      ctx.fillRect(gx - 0.8 / zoom, gy - 0.8 / zoom, 1.6 / zoom, 1.6 / zoom)
+      gy += dotStep
+    }
+    gx += dotStep
   }
 
-  // 星形布局里每条边都从中心出发，所以不存在交叉；全部同权画就行。
-  // 边跟着两端里入场较慢的那个节点一起淡出：节点还是点的时候边不该先齐。
-  // linkAlpha 提到循环外，循环里的块级声明降级 ES5 会顶掉同名引用，见 README。
+  // 同心轨道环：让中心—邻居星形结构更具层次感
+  let orbitR = 0
+  if (nodesRef.value.length > 1) {
+    const firstOuter = nodesRef.value[1]
+    orbitR = Math.sqrt(firstOuter.x * firstOuter.x + firstOuter.y * firstOuter.y)
+    if (orbitR > 20) {
+      ctx.save()
+      ctx.strokeStyle = p.orbit
+      ctx.lineWidth = 1.2 / zoom
+      ctx.setLineDash?.([4 / zoom, 6 / zoom])
+      ctx.beginPath()
+      ctx.arc(0, 0, orbitR, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
+  }
+
+  // 筛选态下记住哪些外围节点有匹配边
+  const matchedNodeIds = new Set<string>()
+  if (filterRel) {
+    linksRef.value.forEach((link) => {
+      if (link.rel !== filterRel) return
+      const a = nodesRef.value[link.a]
+      const b = nodesRef.value[link.b]
+      if (a) matchedNodeIds.add(a.id)
+      if (b) matchedNodeIds.add(b.id)
+    })
+  }
+
+  // 柔和微弧连线 + 关系胶囊标签
   let linkAlpha = 0
   let linkAlphaB = 0
-  linksRef.value.forEach((link) => {
+  let midX = 0
+  let midY = 0
+  let ctrlX = 0
+  let ctrlY = 0
+  let dx = 0
+  let dy = 0
+  let edgeColor = ''
+  let linkDim = 1
+  const drawnMidKeys = new Set<string>()
+  linksRef.value.forEach((link, idx) => {
     const a = nodesRef.value[link.a]
     const b = nodesRef.value[link.b]
     if (!a || !b) return
     linkAlpha = nodeRevealOf(a.id, link.a === 0)
     linkAlphaB = nodeRevealOf(b.id, link.b === 0)
     if (linkAlphaB < linkAlpha) linkAlpha = linkAlphaB
-    ctx.strokeStyle = REL_COLOR[link.rel] || p.muted
-    ctx.globalAlpha = 0.5 * linkAlpha
-    ctx.lineWidth = 1.4 / zoom
+    linkDim = !filterRel || link.rel === filterRel ? 1 : 0.14
+    dx = b.x - a.x
+    dy = b.y - a.y
+    const bend = (idx % 2 === 0 ? 1 : -1) * 0.1
+    ctrlX = (a.x + b.x) / 2 - dy * bend
+    ctrlY = (a.y + b.y) / 2 + dx * bend
+    edgeColor = REL_COLOR[link.rel] || p.muted
+    ctx.strokeStyle = edgeColor
+    ctx.globalAlpha = (filterRel && link.rel === filterRel ? 0.85 : 0.52) * linkAlpha * linkDim
+    ctx.lineWidth = (filterRel && link.rel === filterRel ? 2.2 : 1.6) / zoom
     ctx.beginPath()
     ctx.moveTo(a.x, a.y)
-    ctx.lineTo(b.x, b.y)
+    ctx.quadraticCurveTo(ctrlX, ctrlY, b.x, b.y)
     ctx.stroke()
+
+    // 在弧线中点绘制轻量关系标签（缩放清晰且节点不拥挤时）
+    const pairKey = `${link.a}-${link.b}`
+    if (zoom >= 0.72 && linkDim > 0.5 && !drawnMidKeys.has(pairKey)) {
+      drawnMidKeys.add(pairKey)
+      midX = 0.25 * a.x + 0.5 * ctrlX + 0.25 * b.x
+      midY = 0.25 * a.y + 0.5 * ctrlY + 0.25 * b.y
+      const relTxt = edgeRelText(link.rel).split('/')[0].slice(0, 4)
+      ctx.font = `600 ${8.5}px sans-serif`
+      const tw = relTxt.length * 8.5 + 10
+      const th = 14
+      ctx.globalAlpha = 0.9 * linkAlpha
+      ctx.fillStyle = p.edgePillBg
+      traceRoundRect(ctx, midX - tw / 2, midY - th / 2, tw, th, 7)
+      ctx.fill()
+      ctx.strokeStyle = edgeColor
+      ctx.lineWidth = 0.8 / zoom
+      ctx.globalAlpha = 0.4 * linkAlpha
+      ctx.stroke()
+      ctx.globalAlpha = 0.92 * linkAlpha
+      ctx.fillStyle = edgeColor
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(relTxt, midX, midY + 0.4)
+    }
   })
 
+  // 绘制节点（中心节点带双层呼吸光晕）
+  let nodeDim = 1
   nodesRef.value.forEach((node, i) => {
-    const r = nodeRadius(node)
     const isCenter = i === 0
+    const r = nodeRadius(node) + (isCenter ? 3.5 : 1)
     const reveal = nodeRevealOf(node.id, isCenter)
-    ctx.globalAlpha = reveal
+    nodeDim = isCenter || !filterRel || matchedNodeIds.has(node.id) ? 1 : 0.2
+    ctx.globalAlpha = reveal * nodeDim
     ctx.save()
     ctx.translate(node.x, node.y)
-    ctx.scale(0.82 + 0.18 * reveal, 0.82 + 0.18 * reveal)
+    ctx.scale(0.84 + 0.16 * reveal, 0.84 + 0.16 * reveal)
     ctx.translate(-node.x, -node.y)
     if (isCenter) {
-      ctx.globalAlpha = 0.16 * reveal
+      ctx.globalAlpha = 0.1 * reveal
       ctx.fillStyle = p.primary
+      ctx.beginPath()
+      ctx.arc(node.x, node.y, r + 14, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = 0.2 * reveal
       ctx.beginPath()
       ctx.arc(node.x, node.y, r + 7, 0, Math.PI * 2)
       ctx.fill()
@@ -398,57 +529,68 @@ function draw() {
     }
     ctx.fillStyle = node.drug ? drugColor(node.drugKind, p.primary) : node.spec ? p.spec : node.hc ? p.hc : p.service
     ctx.strokeStyle = isCenter ? p.primary : node.drug ? '#ffffff' : node.spec ? p.specStroke : node.hc ? p.hcStroke : p.serviceStroke
-    ctx.lineWidth = (isCenter ? 2.6 : 1.2) / zoom
-    ctx.beginPath()
-    // 四种节点四种形状：药品圆、收费项目方、技术规范菱形、医用耗材三角 —— 光靠颜色分不出色觉差异。
-    if (node.drug) ctx.arc(node.x, node.y, r, 0, Math.PI * 2)
-    else if (node.spec) {
-      ctx.moveTo(node.x, node.y - r)
-      ctx.lineTo(node.x + r, node.y)
-      ctx.lineTo(node.x, node.y + r)
-      ctx.lineTo(node.x - r, node.y)
+    ctx.lineWidth = (isCenter ? 2.8 : 1.5) / zoom
+    if (node.drug) {
+      ctx.beginPath()
+      ctx.arc(node.x, node.y, r, 0, Math.PI * 2)
+    } else if (node.spec) {
+      ctx.beginPath()
+      ctx.moveTo(node.x, node.y - r * 1.08)
+      ctx.lineTo(node.x + r * 1.08, node.y)
+      ctx.lineTo(node.x, node.y + r * 1.08)
+      ctx.lineTo(node.x - r * 1.08, node.y)
       ctx.closePath()
     } else if (node.hc) {
-      // 三角形要往下多占一点：重心偏上才看得像正三角，和菱形、方块也才分得开。
+      ctx.beginPath()
       ctx.moveTo(node.x, node.y - r * 1.15)
-      ctx.lineTo(node.x + r, node.y + r * 0.8)
-      ctx.lineTo(node.x - r, node.y + r * 0.8)
+      ctx.lineTo(node.x + r * 1.05, node.y + r * 0.82)
+      ctx.lineTo(node.x - r * 1.05, node.y + r * 0.82)
       ctx.closePath()
-    } else ctx.rect(node.x - r, node.y - r, r * 2, r * 2)
+    } else {
+      traceRoundRect(ctx, node.x - r, node.y - r, r * 2, r * 2, Math.max(4, r * 0.42))
+    }
     ctx.fill()
     ctx.stroke()
     if (node.limited) {
       ctx.fillStyle = '#f59e0b'
       ctx.beginPath()
-      ctx.arc(node.x + r * 0.72, node.y - r * 0.72, 2.8 / zoom, 0, Math.PI * 2)
+      ctx.arc(node.x + r * 0.72, node.y - r * 0.72, 3.2 / zoom, 0, Math.PI * 2)
       ctx.fill()
     }
     ctx.restore()
   })
 
-  // 节点少（最多 9 个），标签就全画出来 —— 这才是「看清关系」的关键。
-  // 字号和 starLabelWidth 里估算布局用的是同一个值，布局才不会算错。
-  // 标签底盘的位置提到循环外算：入场时节点从中心长出来，底盘要跟着节点的缩放一起走，
-  // 不能停在终点上让字先到、点后到。循环里不开块级声明，降级 ES5 会顶掉同名引用，见 README。
+  // 圆角磨砂胶囊标签底盘
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.font = `${LABEL_FONT}px ${locale.value === 'bo' ? '"QhybTibetan", ' : ''}sans-serif`
+  ctx.font = `600 ${LABEL_FONT}px ${locale.value === 'bo' ? '"QhybTibetan", ' : ''}sans-serif`
   let labelReveal = 0
   let labelScale = 0
   let labelTop = 0
+  let pillW = 0
+  let pillH = 0
   nodesRef.value.forEach((node, i) => {
+    const isCenter = i === 0
     const laid = labelLayout(node)
     const rows = laid.rows
-    const width = laid.width
-    labelReveal = nodeRevealOf(node.id, i === 0)
-    labelScale = 0.82 + 0.18 * labelReveal
-    labelTop = node.y * labelScale + nodeRadius(node) + 6
-    ctx.globalAlpha = 0.94 * labelReveal
-    ctx.fillStyle = p.labelBg
-    ctx.fillRect(node.x * labelScale - width / 2, labelTop - 2, width, rows.length * LABEL_LINE + 4)
-    ctx.fillStyle = p.text
-    rows.forEach((row, i) => {
-      ctx.fillText(row, node.x * labelScale, labelTop + LABEL_LINE * (i + 0.5))
+    pillW = laid.width + 6
+    pillH = rows.length * LABEL_LINE + 6
+    labelReveal = nodeRevealOf(node.id, isCenter)
+    nodeDim = isCenter || !filterRel || matchedNodeIds.has(node.id) ? 1 : 0.22
+    labelScale = 0.84 + 0.16 * labelReveal
+    labelTop = node.y * labelScale + nodeRadius(node) + (isCenter ? 10 : 7)
+    ctx.globalAlpha = 0.95 * labelReveal * nodeDim
+    ctx.fillStyle = isCenter ? p.primary : p.labelBg
+    traceRoundRect(ctx, node.x * labelScale - pillW / 2, labelTop - 3, pillW, pillH, 8)
+    ctx.fill()
+    if (!isCenter) {
+      ctx.strokeStyle = p.labelBorder
+      ctx.lineWidth = 0.9 / zoom
+      ctx.stroke()
+    }
+    ctx.fillStyle = isCenter ? '#ffffff' : p.text
+    rows.forEach((row, rowIndex) => {
+      ctx.fillText(row, node.x * labelScale, labelTop + LABEL_LINE * (rowIndex + 0.5))
     })
   })
 
@@ -671,6 +813,44 @@ function onTouchCancel() {
   moved = false
 }
 
+/** 电脑端鼠标拖拽、滚轮缩放与点击节点聚焦支持 */
+function onMouseDown(e: { clientX?: number; clientY?: number }) {
+  refreshCanvasRect()
+  viewTweenToken += 1
+  startPoint = localPoint(e)
+  lastPoint = startPoint
+  panning = true
+  moved = false
+}
+
+function onMouseMove(e: { clientX?: number; clientY?: number }) {
+  if (!panning) return
+  const point = localPoint(e)
+  const dx = point.x - lastPoint.x
+  const dy = point.y - lastPoint.y
+  const totalX = point.x - startPoint.x
+  const totalY = point.y - startPoint.y
+  if (totalX * totalX + totalY * totalY > 25) moved = true
+  lastPoint = point
+  viewRef.value.x += dx
+  viewRef.value.y += dy
+  draw()
+}
+
+function onMouseUp() {
+  if (!panning) return
+  const wasClick = !moved
+  panning = false
+  if (!wasClick) return
+  const hit = nodeAt(lastPoint.x, lastPoint.y)
+  if (hit > 0) focusNode(nodesRef.value[hit].id)
+}
+
+function onWheel(e: { deltaY?: number }) {
+  const delta = (e.deltaY || 0) > 0 ? -0.12 : 0.12
+  zoomBy(delta)
+}
+
 /** 换中心：重算星形、视图平滑过渡过去。位置是确定算出来的，过渡只改缩放和平移，不会跳错。
  *  历史只在切换真的成功之后记：编号在目录里不存在时 applyCenter 返回 false，
  *  中心没动，路径也不该被这一下改写。 */
@@ -703,6 +883,7 @@ function applyCenter(id: string, resetQuery = true) {
   nodesRef.value = built.nodes
   linksRef.value = built.links
   center.value = built.center
+  activeRel.value = ''
   showAllLinks.value = false
   replayRelated()
   if (resetQuery) graphQuery.value = ''
@@ -1145,18 +1326,63 @@ onShareTimeline(() => ({
   <view class="yb-page graph-page wide-data-page" :class="[{ 'theme-dark': dark }, localeClass]">
     <HomePill />
     <LocalApiBadge />
-    <view class="graph-head">
-      <view class="graph-eyebrow">{{ t('graph.eyebrow') }}</view>
-      <view class="graph-title">{{ t('graph.title') }}</view>
-      <view class="graph-sub">{{ headText }}</view>
-    </view>
 
-    <view v-if="graph && graph.nodes.length" class="graph-stats">
-      <view class="graph-stat"><text class="graph-stat-value">{{ stats.drugs }}</text><text class="graph-stat-label">{{ t('graph.drugNodes') }}</text></view>
-      <view class="graph-stat"><text class="graph-stat-value">{{ stats.services }}</text><text class="graph-stat-label">{{ t('graph.serviceNodes') }}</text></view>
-      <view v-if="stats.specs" class="graph-stat"><text class="graph-stat-value">{{ stats.specs }}</text><text class="graph-stat-label">{{ t('graph.specNodes') }}</text></view>
-      <view class="graph-stat"><text class="graph-stat-value">{{ stats.links }}</text><text class="graph-stat-label">{{ t('graph.visibleLinks') }}</text></view>
-      <view v-if="stats.hc" class="graph-stat"><text class="graph-stat-value">{{ stats.hc }}</text><text class="graph-stat-label">{{ t('graph.hcNodes') }}</text></view>
+    <!-- 顶部极简标题与实时搜索条 -->
+    <view class="graph-hero">
+      <view class="graph-hero-head">
+        <view class="graph-hero-titles">
+          <view class="graph-eyebrow">
+            <YbIcon name="network" :size="22" />
+            <text>{{ t('graph.eyebrow') }}</text>
+          </view>
+          <view class="graph-title">{{ t('graph.title') }}</view>
+          <view class="graph-sub">{{ headText }}</view>
+        </view>
+        <view v-if="graph && graph.nodes.length" class="graph-mini-badges">
+          <text v-if="stats.services" class="gm-pill is-svc">诊疗 {{ stats.services }}</text>
+          <text v-if="stats.drugs" class="gm-pill is-drug">药品 {{ stats.drugs }}</text>
+          <text v-if="stats.specs" class="gm-pill is-spec">规范 {{ stats.specs }}</text>
+          <text v-if="stats.hc" class="gm-pill is-hc">耗材 {{ stats.hc }}</text>
+        </view>
+      </view>
+
+      <view class="graph-search-wrap">
+        <view class="graph-search-icon"><YbIcon name="search" :size="28" /></view>
+        <input
+          v-model="graphQuery"
+          class="graph-search-input"
+          :class="{ 'is-tibetan': tibetanQuery }"
+          type="text"
+          :placeholder="t('graph.search')"
+          placeholder-class="graph-search-placeholder"
+          confirm-type="search"
+        />
+        <view v-if="graphQuery" class="graph-search-clear" hover-class="is-press" :hover-stay-time="70" @click="graphQuery = ''">
+          <YbIcon name="close" :size="20" />
+        </view>
+        <view v-if="graphResults.length" class="graph-search-results" :class="{ 'is-fresh': resultsFresh }">
+          <view
+            v-for="item in graphResults"
+            :key="item.id"
+            class="graph-search-result"
+            hover-class="is-press"
+            :hover-stay-time="70"
+            @click="focusSearchItem(item)"
+          >
+            <view class="graph-search-kind" :class="{ drug: isDrug(item), hc: isConsumable(item) }">
+              {{ isDrug(item) ? t('graph.drugShort') : isConsumable(item) ? t('graph.hcShort') : t('graph.serviceShort') }}
+            </view>
+            <view class="graph-search-result-main">
+              <text>
+                <text>{{ ct(item.name) }}</text>
+                <text v-if="isLimitedDrug(item)" class="graph-limit-badge">{{ t('common.limitedShort') }}</text>
+              </text>
+              <text class="graph-search-code">{{ item.code || (isDrug(item) ? drugKindText(item.kind) : isConsumable(item) ? hcKindText(item.hcKind) : categoryLabel(item.cat1)) }}</text>
+            </view>
+            <YbIcon name="chevron-right" :size="22" />
+          </view>
+        </view>
+      </view>
     </view>
 
     <ContentNotice />
@@ -1165,202 +1391,817 @@ onShareTimeline(() => ({
     <view v-if="error" class="graph-error">{{ error }}<button class="yb-btn is-ghost" @click="loadGraph">{{ t('audit.retry') }}</button></view>
     <view v-else-if="unavailable" class="graph-error">{{ t('graph.unavailable') }}</view>
     <view v-if="specError" class="graph-error">{{ specError }}</view>
-    <view v-else class="graph-shell">
-      <view class="graph-search-wrap">
-        <view class="graph-search-icon"><YbIcon name="search" :size="30" /></view>
-        <input v-model="graphQuery" class="graph-search-input" :class="{ 'is-tibetan': tibetanQuery }" type="text" :placeholder="t('graph.search')" placeholder-class="graph-search-placeholder" confirm-type="search" />
-        <view v-if="graphQuery" class="graph-search-clear" hover-class="is-press" :hover-stay-time="80" @click="graphQuery = ''"><YbIcon name="close" :size="22" /></view>
-        <view v-if="graphResults.length" class="graph-search-results" :class="{ 'is-fresh': resultsFresh }">
-          <view v-for="item in graphResults" :key="item.id" class="graph-search-result" hover-class="is-press" :hover-stay-time="80" @click="focusSearchItem(item)">
-            <view class="graph-search-kind" :class="{ drug: isDrug(item), hc: isConsumable(item) }">{{ isDrug(item) ? t('graph.drugShort') : isConsumable(item) ? t('graph.hcShort') : t('graph.serviceShort') }}</view>
-            <view class="graph-search-result-main"><text><text>{{ ct(item.name) }}</text><text v-if="isLimitedDrug(item)" class="graph-limit-badge">{{ t('common.limitedShort') }}</text></text><text class="graph-search-code">{{ item.code || (isDrug(item) ? drugKindText(item.kind) : isConsumable(item) ? hcKindText(item.hcKind) : categoryLabel(item.cat1)) }}</text></view>
+
+    <!-- 主工作区：左画布（星云图谱 + 悬浮磨砂控件）+ 右节点探索面板 -->
+    <view v-if="!error && !unavailable" class="graph-workspace">
+      <view class="graph-shell">
+        <!-- 交互式关系筛选条 -->
+        <scroll-view v-if="relChips.length" scroll-x :show-scrollbar="false" class="rel-filter-scroll">
+          <view class="rel-filter-track">
+            <view class="rel-chip" :class="{ 'is-on': !activeRel }" hover-class="is-press" @click="toggleRelFilter('')">
+              <text>全部关系</text>
+              <text class="rel-chip-n">{{ selectedLinks.length }}</text>
+            </view>
+            <view
+              v-for="chip in relChips"
+              :key="chip.rel"
+              class="rel-chip"
+              :class="{ 'is-on': activeRel === chip.rel }"
+              hover-class="is-press"
+              @click="toggleRelFilter(chip.rel)"
+            >
+              <view class="rel-chip-dot" :style="{ background: chip.color }" />
+              <text>{{ chip.label }}</text>
+              <text class="rel-chip-n">{{ chip.count }}</text>
+            </view>
+          </view>
+        </scroll-view>
+
+        <!-- 星云图谱画布 -->
+        <view class="graph-canvas-box">
+          <canvas
+            id="graph"
+            canvas-id="graph"
+            type="2d"
+            class="graph-canvas"
+            @touchstart="onTouchStart"
+            @touchmove="onTouchMove"
+            @touchend="onTouchEnd"
+            @touchcancel="onTouchCancel"
+            @mousedown="onMouseDown"
+            @mousemove="onMouseMove"
+            @mouseup="onMouseUp"
+            @mouseleave="onMouseUp"
+            @wheel.prevent="onWheel"
+          />
+
+          <!-- 左上悬浮返回轨迹胶囊 -->
+          <view v-if="backItem" class="graph-back" hover-class="is-press" :hover-stay-time="70" @click="goBack">
+            <YbIcon name="chevron-left" :size="22" />
+            <text class="graph-back-name">{{ ct(backItem.name) }}</text>
+          </view>
+
+          <!-- 右上悬浮手势提示 -->
+          <view class="graph-float-tip">点击节点切换中心 · 拖动缩放</view>
+
+          <!-- 右下悬浮磨砂缩放控制岛 -->
+          <view class="graph-float-dock">
+            <view class="gf-btn" hover-class="is-press" @click="zoomBy(0.18)">＋</view>
+            <text class="gf-zoom">{{ zoomLabel }}</text>
+            <view class="gf-btn" hover-class="is-press" @click="zoomBy(-0.18)">−</view>
+            <view class="gf-div" />
+            <view class="gf-btn is-txt" hover-class="is-press" @click="fitView">{{ t('graph.fit') }}</view>
+            <view class="gf-btn is-txt" hover-class="is-press" @click="resetView">{{ t('graph.reset') }}</view>
+          </view>
+
+          <view v-if="!ready" class="graph-canvas-hint">{{ t('graph.loading') }}</view>
+          <view v-else-if="graphEmpty" class="graph-canvas-hint">{{ t('graph.empty') }}</view>
+        </view>
+
+        <!-- 底部简洁节点形状图例 -->
+        <view class="graph-legend">
+          <view class="graph-legend-item"><view class="graph-legend-dot drug" />{{ t('common.drug') }}</view>
+          <view class="graph-legend-item"><view class="graph-legend-dot service" />{{ t('common.service') }}</view>
+          <view class="graph-legend-item"><view class="graph-legend-diamond" :style="{ background: SPEC_COLOR }" />{{ t('graph.specTag') }}</view>
+          <view class="graph-legend-item"><view class="graph-legend-triangle" :style="{ background: HC_COLOR }" />{{ t('common.consumable') }}</view>
+        </view>
+
+        <view v-if="stats.dropped" class="graph-truncation">
+          <YbIcon name="info" :size="22" />
+          <text>{{ t('graph.truncated', { count: stats.dropped }) }}</text>
+        </view>
+      </view>
+
+      <!-- 当前中心与关联节点探索卡（桌面端右侧 Sticky 面板） -->
+      <view v-if="selectedItem" class="graph-selection">
+        <view class="graph-selection-top">
+          <view class="graph-selection-kicker">{{ t('graph.currentCenter') }}</view>
+          <view class="graph-tag" :class="{ spec: isSpec(selectedItem), hc: isConsumable(selectedItem), drug: isDrug(selectedItem) }">
+            {{ isSpec(selectedItem) ? t('graph.specTag') : isConsumable(selectedItem) ? hcKindText(selectedItem.hcKind) : isDrug(selectedItem) ? drugKindText(selectedItem.kind) || t('common.drug') : categoryLabel(selectedItem.cat1) || t('common.medicalService') }}
           </view>
         </view>
-      </view>
-      <view class="graph-toolbar">
-        <view class="graph-toolbar-hint">{{ t('graph.gesture') }}</view>
-        <view class="graph-tools">
-          <view class="graph-tool" hover-class="is-press" :hover-stay-time="80" @click="zoomBy(-0.15)">−</view>
-          <view class="graph-zoom">{{ zoomLabel }}</view>
-          <view class="graph-tool" hover-class="is-press" :hover-stay-time="80" @click="zoomBy(0.15)">＋</view>
-          <view class="graph-tool graph-tool-wide" hover-class="is-press" :hover-stay-time="80" @click="fitView">{{ t('graph.fit') }}</view>
-          <view class="graph-tool graph-tool-wide" hover-class="is-press" :hover-stay-time="80" @click="resetView">{{ t('graph.reset') }}</view>
+
+        <view class="graph-selection-name">
+          <text>{{ ct(selectedItem.name) }}</text>
+          <text v-if="isLimitedDrug(selectedItem)" class="graph-limit-badge">{{ t('common.limitedShort') }}</text>
+        </view>
+
+        <view v-if="selectedItem.code || selectedPriceSummary" class="graph-center-meta">
+          <text v-if="selectedItem.code" class="gc-code">{{ selectedItem.code }}</text>
+          <text v-if="selectedPriceSummary" class="gc-price">{{ selectedPriceSummary }}</text>
+        </view>
+
+        <view v-if="isDrug(selectedItem) && selectedItem.remark" class="graph-limit">{{ t('graph.limitRange', { text: ct(selectedItem.remark) }) }}</view>
+        <view v-if="isSpec(selectedItem)" class="graph-limit">{{ t('graph.specPage', { page: selectedItem.page }) }}</view>
+        <view v-if="isConsumable(selectedItem) && selectedItem.source" class="graph-limit">{{ t('hc.detail.source') }}：{{ ct(selectedItem.source) }}</view>
+
+        <view class="graph-selection-actions">
+          <view class="graph-open" hover-class="is-press" :hover-stay-time="70" @click="openItem(selectedItem.id)">
+            <text>{{ isSpec(selectedItem) ? t('graph.openSpec') : t('graph.open') }}</text>
+            <YbIcon name="chevron-right" :size="22" />
+          </view>
+          <view class="graph-focus" hover-class="is-press" :hover-stay-time="70" @click="fitView">{{ t('graph.fitView') }}</view>
+        </view>
+
+        <view class="graph-related-head">
+          <text>{{ activeRel ? edgeRelText(activeRel) : t('graph.relatedNodes') }}</text>
+          <text class="graph-related-count">{{ t('common.count', { count: filteredSelectedLinks.length }) }}</text>
+        </view>
+
+        <scroll-view v-if="visibleSelectedLinks.length" scroll-y class="graph-related-list" :class="{ 'is-fresh': relatedFresh }">
+          <view
+            v-for="row in visibleSelectedLinks"
+            :key="row.id + '|' + row.rel"
+            class="graph-related-row"
+            hover-class="is-press"
+            :hover-stay-time="70"
+            @click="focusNode(row.id)"
+          >
+            <view class="graph-related-icon" :class="{ drug: isDrug(graphItem(row.id)), spec: row.spec, hc: isConsumable(graphItem(row.id)) }">
+              {{ row.spec ? t('graph.specShort') : isDrug(graphItem(row.id)) ? t('graph.drugShort') : isConsumable(graphItem(row.id)) ? t('graph.hcShort') : t('graph.serviceShort') }}
+            </view>
+            <view class="graph-related-main">
+              <text class="graph-related-name">{{ ct(row.name) }}</text>
+              <view class="graph-related-rel-row">
+                <view class="rel-dot-sm" :style="{ background: REL_COLOR[row.rel] || '#94a3b8' }" />
+                <text class="graph-related-rel">{{ relatedRel(row) }}</text>
+              </view>
+            </view>
+            <view class="graph-row-open" hover-class="is-press" @click.stop="openItem(row.id)">
+              <text>详情</text>
+              <YbIcon name="chevron-right" :size="18" />
+            </view>
+          </view>
+        </scroll-view>
+        <view v-else class="graph-empty-related">{{ isSpec(selectedItem) ? t('graph.specEmpty') : t('graph.noRelated') }}</view>
+
+        <view v-if="hiddenSelectedLinks && !showAllLinks" class="graph-more" hover-class="is-press" :hover-stay-time="70" @click="showAllLinks = true">
+          {{ t('graph.expandMore', { count: hiddenSelectedLinks }) }}
+        </view>
+        <view v-if="showAllLinks && hiddenSelectedLinks" class="graph-more" hover-class="is-press" :hover-stay-time="70" @click="showAllLinks = false">
+          {{ t('graph.collapse') }}
         </view>
       </view>
-
-      <view class="graph-canvas-box">
-        <canvas id="graph" canvas-id="graph" type="2d" class="graph-canvas" @touchstart="onTouchStart" @touchmove="onTouchMove" @touchend="onTouchEnd" @touchcancel="onTouchCancel" />
-        <view v-if="backItem" class="graph-back" hover-class="is-press" :hover-stay-time="80" @click="goBack">
-          <view class="graph-back-arrow"><YbIcon name="chevron-left" :size="24" /></view>
-          <text class="graph-back-name">{{ ct(backItem.name) }}</text>
-        </view>
-        <view v-if="!ready" class="graph-canvas-hint">{{ t('graph.loading') }}</view>
-        <view v-else-if="graphEmpty" class="graph-canvas-hint">{{ t('graph.empty') }}</view>
-      </view>
-      <view class="graph-legend">
-        <view class="graph-legend-item"><view class="graph-legend-dot drug" />{{ t('common.drug') }}</view>
-        <view class="graph-legend-item"><view class="graph-legend-dot service" />{{ t('common.service') }}</view>
-        <view class="graph-legend-item"><view class="graph-legend-diamond" :style="{ background: SPEC_COLOR }" />{{ t('graph.specTag') }}</view>
-        <view class="graph-legend-item"><view class="graph-legend-triangle" :style="{ background: HC_COLOR }" />{{ t('common.consumable') }}</view>
-        <view v-for="rel in legendRelations" :key="rel" class="graph-legend-item"><view class="graph-legend-line" :style="{ background: REL_COLOR[rel] || '#94a3b8' }" /><text>{{ edgeRelText(rel) }}</text></view>
-      </view>
-
-      <view v-if="stats.dropped" class="graph-truncation"><text class="graph-truncation-mark">i</text><text>{{ t('graph.truncated', { count: stats.dropped }) }}</text></view>
     </view>
 
-    <view class="graph-note"><view class="graph-note-title">{{ t('graph.how') }}</view><view>{{ t('graph.howBody') }}</view><view v-if="stats.hc" class="graph-note-extra">{{ t('graph.hcNote') }}</view></view>
-
-    <view v-if="selectedItem" class="graph-selection">
-      <view class="graph-selection-top"><view class="graph-selection-kicker">{{ t('graph.currentCenter') }}</view></view>
-      <view class="graph-selection-head"><view class="graph-selection-name">{{ ct(selectedItem.name) }}</view><text v-if="isLimitedDrug(selectedItem)" class="graph-limit-badge">{{ t('common.limitedShort') }}</text><view class="graph-tag" :class="{ spec: isSpec(selectedItem), hc: isConsumable(selectedItem) }">{{ isSpec(selectedItem) ? t('graph.specTag') : isConsumable(selectedItem) ? hcKindText(selectedItem.hcKind) : isDrug(selectedItem) ? drugKindText(selectedItem.kind) || t('common.drug') : categoryLabel(selectedItem.cat1) || t('common.medicalService') }}</view></view>
-      <view v-if="isDrug(selectedItem) && selectedItem.remark" class="graph-limit">{{ t('graph.limitRange', { text: ct(selectedItem.remark) }) }}</view>
-      <view v-if="isSpec(selectedItem)" class="graph-limit">{{ t('graph.specPage', { page: selectedItem.page }) }}<text class="graph-spec-note">{{ t('graph.specNote') }}</text></view>
-      <view v-if="isConsumable(selectedItem) && selectedItem.source" class="graph-limit">{{ t('hc.detail.source') }}：{{ ct(selectedItem.source) }}</view>
-      <view class="graph-related-head"><text>{{ t('graph.relatedNodes') }}</text><text class="graph-related-count">{{ t('common.count', { count: selectedLinks.length }) }}</text></view>
-      <scroll-view v-if="visibleSelectedLinks.length" scroll-y class="graph-related-list" :class="{ 'is-fresh': relatedFresh }">
-        <view v-for="row in visibleSelectedLinks" :key="row.id + '|' + row.rel" class="graph-related-row" hover-class="is-press" :hover-stay-time="80" @click="openItem(row.id)">
-          <view class="graph-related-icon" :class="{ drug: isDrug(graphItem(row.id)), spec: row.spec, hc: isConsumable(graphItem(row.id)) }">{{ row.spec ? t('graph.specShort') : isDrug(graphItem(row.id)) ? t('graph.drugShort') : isConsumable(graphItem(row.id)) ? t('graph.hcShort') : t('graph.serviceShort') }}</view>
-          <view class="graph-related-main"><text class="graph-related-name">{{ ct(row.name) }}</text><text class="graph-related-rel">{{ relatedRel(row) }}</text></view>
-          <view class="graph-related-arrow"><YbIcon name="chevron-right" :size="26" /></view>
-        </view>
-      </scroll-view>
-      <view v-else class="graph-empty-related">{{ isSpec(selectedItem) ? t('graph.specEmpty') : t('graph.noRelated') }}</view>
-      <view v-if="hiddenSelectedLinks && !showAllLinks" class="graph-more" hover-class="is-press" :hover-stay-time="80" @click="showAllLinks = true">{{ t('graph.expandMore', { count: hiddenSelectedLinks }) }}</view>
-      <view v-if="showAllLinks && hiddenSelectedLinks" class="graph-more" hover-class="is-press" :hover-stay-time="80" @click="showAllLinks = false">{{ t('graph.collapse') }}</view>
-      <view class="graph-selection-actions"><view class="graph-open" hover-class="is-press" :hover-stay-time="80" @click="openItem(selectedItem.id)">{{ isSpec(selectedItem) ? t('graph.openSpec') : t('graph.open') }}</view><view class="graph-focus" hover-class="is-press" :hover-stay-time="80" @click="fitView">{{ t('graph.fitView') }}</view></view>
-    </view>
+    <AdNativeCard placement="search" />
     <SiteFoot />
   </view>
 </template>
 
 <style lang="scss" scoped>
-.graph-page { padding: 28rpx 24rpx calc(48rpx + env(safe-area-inset-bottom)); }
-.graph-head { padding: 8rpx 8rpx 20rpx; }
-.graph-eyebrow, .graph-selection-kicker { color: var(--yb-primary); font-size: 22rpx; font-weight: 700; letter-spacing: .12em; }
-.graph-title { margin-top: 8rpx; font-size: 46rpx; font-weight: 760; letter-spacing: -.04em; }
-.graph-sub { margin-top: 8rpx; color: var(--yb-text-3); font-size: 23rpx; line-height: 1.5; }
-.graph-stats { display: flex; gap: 12rpx; margin-bottom: 16rpx; }
-.graph-stat { flex: 1; min-width: 0; padding: 18rpx 16rpx 16rpx; border: 1rpx solid var(--yb-border); border-radius: 24rpx; background: var(--yb-glass); box-shadow: var(--yb-card-shadow); }
-.graph-stat-value { display: block; color: var(--yb-text); font-size: 32rpx; font-weight: 750; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.graph-stat-label { display: block; margin-top: 8rpx; color: var(--yb-text-3); font-size: 21rpx; }
-.graph-error { padding: 48rpx 24rpx; border: 1rpx solid var(--yb-border); border-radius: 26rpx; background: var(--yb-glass); box-shadow: var(--yb-card-shadow); color: var(--yb-text-3); text-align: center; }
-.graph-shell { overflow: hidden; border: 1rpx solid var(--yb-border); border-radius: 30rpx; background: var(--yb-glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--yb-card-shadow); }
-.graph-search-wrap { position: relative; display: flex; align-items: center; gap: 10rpx; margin: 16rpx 16rpx 0; padding: 0 14rpx 0 22rpx; min-height: 78rpx; border: 1rpx solid var(--yb-border); border-radius: 999rpx; background: var(--yb-surface-subtle); }
-.graph-search-icon { flex: none; display: inline-flex; align-items: center; color: var(--yb-icon-muted); }
-.graph-search-input { min-width: 0; flex: 1; height: 70rpx; border: 0; background: transparent; color: var(--yb-text); font-size: 25rpx; }
+.graph-page {
+  padding: 24rpx 24rpx calc(52rpx + env(safe-area-inset-bottom));
+}
+
+.graph-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  margin-bottom: 18rpx;
+}
+
+.graph-hero-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  padding: 0 6rpx;
+}
+
+.graph-hero-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.graph-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  color: var(--yb-primary);
+  font-size: 21rpx;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.graph-title {
+  margin-top: 6rpx;
+  color: var(--yb-text);
+  font-size: 42rpx;
+  font-weight: 760;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.graph-sub {
+  margin-top: 6rpx;
+  color: var(--yb-text-3);
+  font-size: 23rpx;
+  line-height: 1.5;
+}
+
+.graph-mini-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+
+.gm-pill {
+  padding: 5rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.gm-pill.is-svc { background: var(--yb-primary-soft); color: var(--yb-primary); }
+.gm-pill.is-drug { background: var(--yb-pay-a-bg); color: var(--yb-pay-a-fg); }
+.gm-pill.is-spec { background: var(--yb-indigo-soft); color: var(--yb-indigo); }
+.gm-pill.is-hc { background: var(--yb-teal-soft); color: var(--yb-teal); }
+
+.graph-search-wrap {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 0 14rpx 0 22rpx;
+  min-height: 82rpx;
+  border-radius: 999rpx;
+  background: var(--yb-search-bg);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border: 1.5rpx solid var(--yb-search-border);
+  box-shadow: var(--yb-card-shadow);
+}
+
+.graph-search-icon { flex: none; display: inline-flex; align-items: center; color: var(--yb-primary); }
+.graph-search-input { min-width: 0; flex: 1; height: 74rpx; border: 0; background: transparent; color: var(--yb-text); font-size: 26rpx; }
 .graph-search-input.is-tibetan { font-family: 'QhybTibetan', 'Microsoft Himalaya', serif; font-size: 30rpx; }
-.graph-search-clear { display: inline-flex; align-items: center; justify-content: center; width: 52rpx; height: 52rpx; flex: none; border-radius: 50%; background: var(--yb-clear-bg); color: var(--yb-text-3); }
-.graph-search-results { position: absolute; z-index: 5; left: -1rpx; right: -1rpx; top: 78rpx; overflow: hidden; border: 1rpx solid var(--yb-border); border-radius: 18rpx; background: var(--yb-surface); box-shadow: 0 16rpx 40rpx rgba(26,45,90,.16); }
-.theme-dark .graph-search-results { box-shadow: 0 16rpx 40rpx rgba(0,0,0,.35); }
-/* 下拉结果跟着关键词长出来，和关联节点同一个拍子。is-fresh 只在结果换了一批时
-   重新加上，同一个词敲到一半不重播。关键帧写在页面里：页面样式是隔离的，全局的取不到。 */
-@keyframes yb-suggest-in {
-  from { opacity: 0; transform: translateY(16rpx); }
-  to { opacity: 1; transform: translateY(0); }
+.graph-search-clear { display: inline-flex; align-items: center; justify-content: center; width: 50rpx; height: 50rpx; flex: none; border-radius: 50%; background: var(--yb-clear-bg); color: var(--yb-text-3); }
+
+.graph-search-results {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: 90rpx;
+  overflow: hidden;
+  border-radius: 24rpx;
+  background: var(--yb-glass-strong);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border: 1rpx solid var(--yb-border-strong);
+  box-shadow: 0 18rpx 44rpx rgba(15, 23, 42, 0.14);
 }
-.graph-search-results.is-fresh > .graph-search-result {
-  animation: yb-suggest-in 0.28s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+
+.graph-search-result {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-height: 80rpx;
+  padding: 10rpx 18rpx;
+  border-bottom: 1rpx solid var(--yb-border);
+  color: var(--yb-text-4);
 }
-.graph-search-results.is-fresh > .graph-search-result:nth-child(2) { animation-delay: 0.03s; }
-.graph-search-results.is-fresh > .graph-search-result:nth-child(3) { animation-delay: 0.06s; }
-.graph-search-results.is-fresh > .graph-search-result:nth-child(4) { animation-delay: 0.09s; }
-.graph-search-results.is-fresh > .graph-search-result:nth-child(5) { animation-delay: 0.12s; }
-.graph-search-results.is-fresh > .graph-search-result:nth-child(6) { animation-delay: 0.15s; }
-.graph-search-result { display: flex; align-items: center; gap: 12rpx; min-height: 76rpx; padding: 0 16rpx; border-bottom: 1rpx solid var(--yb-border); }
 .graph-search-result:last-child { border-bottom: 0; }
-.graph-search-kind { display: flex; align-items: center; justify-content: center; width: 38rpx; height: 38rpx; flex: none; border-radius: 10rpx; background: var(--yb-primary-soft); color: var(--yb-primary); font-size: 20rpx; font-weight: 700; }
-.graph-search-kind.drug { border-radius: 50%; background: #e8f0ff; color: #2563eb; }
-.graph-search-kind.hc { background: #e0f7fb; color: #0e7490; }
+.graph-search-kind { display: flex; align-items: center; justify-content: center; width: 42rpx; height: 42rpx; flex: none; border-radius: 12rpx; background: var(--yb-primary-soft); color: var(--yb-primary); font-size: 21rpx; font-weight: 700; }
+.graph-search-kind.drug { border-radius: 50%; background: var(--yb-pay-a-bg); color: var(--yb-pay-a-fg); }
+.graph-search-kind.hc { background: var(--yb-teal-soft); color: var(--yb-teal); }
 .graph-search-result-main { min-width: 0; flex: 1; }
 .graph-search-result-main > text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.graph-search-result-main > text:first-child { color: var(--yb-text); font-size: 25rpx; }
+.graph-search-result-main > text:first-child { color: var(--yb-text); font-size: 26rpx; font-weight: 600; }
 .graph-search-code { margin-top: 2rpx; color: var(--yb-text-3); font-size: 20rpx; }
-.graph-limit-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 34rpx; height: 34rpx; margin-left: 8rpx; padding: 0 8rpx; border-radius: 8rpx; background: #fff0d2; color: #b45309; font-size: 20rpx; font-weight: 800; line-height: 34rpx; vertical-align: middle; }
-.graph-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12rpx; padding: 16rpx 16rpx 12rpx 20rpx; border-bottom: 1rpx solid var(--yb-border); }
-.graph-toolbar-hint { min-width: 220rpx; flex: 1; color: var(--yb-text-3); font-size: 21rpx; line-height: 1.4; }
-.graph-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.graph-tool, .graph-zoom { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 44px; min-height: 44px; border: 1rpx solid var(--yb-border); border-radius: 12rpx; background: var(--yb-surface); color: var(--yb-text-2); font-size: 27rpx; line-height: 1.5; }
-.graph-zoom { width: 68rpx; border-color: transparent; background: var(--yb-primary-soft); color: var(--yb-primary); font-size: 21rpx; }
-.graph-tool-wide { width: auto; padding: 0 14rpx; font-size: 22rpx; }
-.graph-canvas-box { position: relative; width: 100%; height: 760rpx; background: var(--yb-surface); }
-/* 屏幕变矮时 760rpx 会比可视高度还高，画布被顶出屏幕。只在矮屏上封顶：
-   PC 上把窗口拖宽但保持高度时不该把画布压矮。 */
-@media (max-height: 500px) {
-  .graph-canvas-box { height: 60vh; max-height: 760rpx; }
+
+.graph-limit-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--yb-badge-limit-bg);
+  color: var(--yb-badge-limit-fg);
+  font-size: 19rpx;
+  font-weight: 750;
+  vertical-align: middle;
 }
-.graph-canvas { display: block; width: 100%; height: 100%; }
-.graph-loading, .graph-canvas-hint { position: absolute; left: 50%; top: 50%; padding: 12rpx 20rpx; border: 1rpx solid var(--yb-border); border-radius: 999rpx; background: var(--yb-surface); color: var(--yb-text-3); font-size: 22rpx; transform: translate(-50%,-50%); pointer-events: none; white-space: nowrap; }
-.graph-back { position: absolute; left: 16rpx; top: 16rpx; z-index: 3; display: flex; align-items: center; gap: 4rpx; max-width: 320rpx; padding: 8rpx 18rpx 8rpx 12rpx; border: 1rpx solid var(--yb-border); border-radius: 999rpx; background: rgba(255,255,255,.92); color: var(--yb-text-2); font-size: 22rpx; backdrop-filter: blur(8px); }
-.theme-dark .graph-back { background: rgba(23,30,43,.92); }
-.graph-back-arrow { flex: none; font-size: 30rpx; line-height: 1; }
-.graph-back-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.graph-legend { display: flex; flex-wrap: wrap; gap: 12rpx 18rpx; padding: 16rpx 18rpx; border-top: 1rpx solid var(--yb-border); color: var(--yb-text-3); font-size: 21rpx; }
-.graph-legend-item { display: inline-flex; align-items: center; gap: 6rpx; white-space: nowrap; }
-.graph-legend-dot { width: 13rpx; height: 13rpx; border: 2rpx solid #fff; border-radius: 50%; background: var(--yb-primary); box-shadow: 0 0 0 1rpx rgba(60,76,105,.3); }
-.graph-legend-dot.service { border-radius: 3rpx; background: #dbe4f2; }
-.graph-legend-diamond { width: 12rpx; height: 12rpx; margin: 0 1rpx; border: 2rpx solid #fff; box-shadow: 0 0 0 1rpx rgba(60,76,105,.3); transform: rotate(45deg); }
-/* 耗材的三角形：和画布上的节点同形，用 clip-path 画比边框技巧稳 */
-.graph-legend-triangle { width: 15rpx; height: 13rpx; margin: 0 1rpx; background: #0891b2; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-.graph-legend-line { width: 22rpx; height: 4rpx; border-radius: 4rpx; }
-.graph-truncation, .graph-note { display: flex; gap: 10rpx; color: var(--yb-text-3); font-size: 22rpx; line-height: 1.55; }
-.graph-truncation { align-items: center; padding: 14rpx 18rpx; border-top: 1rpx solid var(--yb-border); background: var(--yb-primary-soft); color: var(--yb-primary); }
-.graph-truncation-mark { display: inline-flex; align-items: center; justify-content: center; width: 28rpx; height: 28rpx; flex: none; border-radius: 50%; background: var(--yb-primary); color: var(--yb-btn-fg); font-size: 20rpx; font-weight: 700; animation: yb-trunc-in 0.4s cubic-bezier(0.22, 0.8, 0.3, 1) both; }
-@keyframes yb-trunc-in {
-  from { opacity: 0; transform: scale(0.4); }
-  to { opacity: 1; transform: scale(1); }
+
+.graph-error {
+  padding: 48rpx 24rpx;
+  border: 1rpx solid var(--yb-border);
+  border-radius: 26rpx;
+  background: var(--yb-glass);
+  color: var(--yb-text-3);
+  text-align: center;
 }
-.graph-note { display: block; margin: 18rpx 6rpx; }
-.graph-note-title { margin-bottom: 4rpx; color: var(--yb-text-2); font-size: 23rpx; font-weight: 700; }
-.graph-note-extra { margin-top: 8rpx; color: var(--yb-text-3); font-size: 22rpx; line-height: 1.55; }
-.graph-selection { padding: 24rpx; border: 1rpx solid var(--yb-border); border-radius: 28rpx; background: var(--yb-glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--yb-card-shadow); }
-.graph-selection-top, .graph-selection-head, .graph-related-head, .graph-selection-actions { display: flex; align-items: center; }
-.graph-selection-top, .graph-related-head { justify-content: space-between; }
-.graph-selection-head { flex-wrap: wrap; gap: 12rpx; margin-top: 8rpx; }
-.graph-selection-name { min-width: 0; flex: 1; color: var(--yb-text); font-size: 34rpx; font-weight: 750; line-height: 1.35; }
-.graph-tag { padding: 6rpx 14rpx; border-radius: 999rpx; background: var(--yb-primary-soft); color: var(--yb-primary); font-size: 21rpx; white-space: nowrap; }
-.graph-tag.spec { background: #eceafe; color: #4f46e5; }
-.graph-tag.hc { background: #e0f7fb; color: #0e7490; }
-.graph-limit { margin-top: 12rpx; color: var(--yb-text-3); font-size: 23rpx; line-height: 1.55; }
-.graph-spec-note { display: block; margin-top: 6rpx; }
-.graph-related-head { margin-top: 20rpx; padding-top: 16rpx; border-top: 1rpx solid var(--yb-border); color: var(--yb-text-2); font-size: 25rpx; font-weight: 700; }
-.graph-related-count { color: var(--yb-text-3); font-size: 22rpx; font-weight: 400; }
-.graph-related-list { max-height: 360rpx; margin-top: 6rpx; }
-/* 关联节点跟着中心一起长出来，和首页结果行同一个拍子。
-   is-fresh 只在换中心时重新加上，展开「另外 N 条」不再播一遍。
-   关键帧写在这里而不是全局：页面样式是隔离的，全局的 yb-in 在这里取不到。 */
-@keyframes yb-related-in {
-  from { opacity: 0; transform: translateY(20rpx); }
-  to { opacity: 1; transform: translateY(0); }
+
+.graph-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
 }
-.graph-related-list.is-fresh > .graph-related-row {
-  animation: yb-related-in 0.32s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+
+.graph-shell {
+  overflow: hidden;
+  border: 1rpx solid var(--yb-glass-border);
+  border-radius: 32rpx;
+  background: var(--yb-glass-strong);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: var(--yb-card-shadow);
 }
-.graph-related-list.is-fresh > .graph-related-row:nth-child(2) { animation-delay: 0.03s; }
-.graph-related-list.is-fresh > .graph-related-row:nth-child(3) { animation-delay: 0.06s; }
-.graph-related-list.is-fresh > .graph-related-row:nth-child(4) { animation-delay: 0.09s; }
-.graph-related-list.is-fresh > .graph-related-row:nth-child(5) { animation-delay: 0.12s; }
-.graph-related-list.is-fresh > .graph-related-row:nth-child(6) { animation-delay: 0.15s; }
-.graph-related-list.is-fresh > .graph-related-row:nth-child(7) { animation-delay: 0.18s; }
-.graph-related-list.is-fresh > .graph-related-row:nth-child(8) { animation-delay: 0.21s; }
-.graph-related-row { display: flex; align-items: center; gap: 12rpx; min-height: 76rpx; border-bottom: 1rpx solid var(--yb-border); }
+
+/* 关系筛选胶囊条 */
+.rel-filter-scroll {
+  width: 100%;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  border-bottom: 1rpx solid var(--yb-border);
+}
+
+.rel-filter-track {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10rpx;
+  width: max-content;
+  padding: 14rpx 18rpx;
+}
+
+.rel-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--yb-surface-subtle);
+  border: 1rpx solid var(--yb-border);
+  color: var(--yb-text-2);
+  font-size: 22rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.rel-chip.is-on {
+  background: var(--yb-primary);
+  border-color: var(--yb-primary);
+  color: #ffffff;
+}
+
+.rel-chip-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  flex: none;
+}
+
+.rel-chip.is-on .rel-chip-dot {
+  background: #ffffff !important;
+}
+
+.rel-chip-n {
+  font-size: 19rpx;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 星云画布容器与悬浮控件 */
+.graph-canvas-box {
+  position: relative;
+  width: 100%;
+  height: 760rpx;
+}
+
+.graph-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.graph-back {
+  position: absolute;
+  left: 16rpx;
+  top: 16rpx;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  max-width: 300rpx;
+  padding: 8rpx 18rpx 8rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--yb-glass-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1rpx solid var(--yb-glass-border);
+  box-shadow: 0 6rpx 18rpx rgba(15, 23, 42, 0.08);
+  color: var(--yb-text);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.graph-back-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.graph-float-tip {
+  position: absolute;
+  right: 16rpx;
+  top: 18rpx;
+  z-index: 3;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--yb-glass);
+  border: 1rpx solid var(--yb-border);
+  color: var(--yb-text-3);
+  font-size: 19rpx;
+  pointer-events: none;
+}
+
+.graph-float-dock {
+  position: absolute;
+  right: 16rpx;
+  bottom: 16rpx;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 6rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--yb-glass-strong);
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  border: 1rpx solid var(--yb-glass-border);
+  box-shadow: 0 10rpx 26rpx rgba(15, 23, 42, 0.1);
+}
+
+.gf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 54rpx;
+  height: 54rpx;
+  padding: 0 10rpx;
+  border-radius: 999rpx;
+  color: var(--yb-text);
+  font-size: 26rpx;
+  font-weight: 650;
+}
+
+.gf-btn.is-txt {
+  padding: 0 14rpx;
+  font-size: 21rpx;
+  color: var(--yb-primary);
+}
+
+.gf-zoom {
+  padding: 0 6rpx;
+  color: var(--yb-text-3);
+  font-size: 20rpx;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.gf-div {
+  width: 1rpx;
+  height: 26rpx;
+  background: var(--yb-border-strong);
+}
+
+.graph-canvas-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--yb-glass-strong);
+  border: 1rpx solid var(--yb-border);
+  color: var(--yb-text-3);
+  font-size: 22rpx;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12rpx 22rpx;
+  padding: 14rpx 20rpx;
+  border-top: 1rpx solid var(--yb-border);
+  color: var(--yb-text-3);
+  font-size: 21rpx;
+}
+
+.graph-legend-item { display: inline-flex; align-items: center; gap: 8rpx; white-space: nowrap; }
+.graph-legend-dot { width: 14rpx; height: 14rpx; border: 2rpx solid #fff; border-radius: 50%; background: var(--yb-primary); box-shadow: 0 0 0 1rpx rgba(37, 99, 235, 0.3); }
+.graph-legend-dot.service { border-radius: 4rpx; background: #dbeafe; border-color: #3b82f6; }
+.graph-legend-diamond { width: 12rpx; height: 12rpx; border: 2rpx solid #fff; transform: rotate(45deg); }
+.graph-legend-triangle { width: 15rpx; height: 13rpx; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
+.graph-truncation {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 12rpx 20rpx;
+  border-top: 1rpx solid var(--yb-border);
+  background: var(--yb-primary-soft);
+  color: var(--yb-primary);
+  font-size: 21rpx;
+}
+
+/* 当前中心探索卡 */
+.graph-selection {
+  padding: 24rpx 26rpx;
+  border-radius: 30rpx;
+  background: var(--yb-glass-strong);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border: 1rpx solid var(--yb-glass-border);
+  box-shadow: var(--yb-card-shadow);
+}
+
+.graph-selection-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.graph-selection-kicker {
+  color: var(--yb-primary);
+  font-size: 21rpx;
+  font-weight: 700;
+}
+
+.graph-tag {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--yb-primary-soft);
+  color: var(--yb-primary);
+  font-size: 20rpx;
+  font-weight: 650;
+}
+.graph-tag.drug { background: var(--yb-pay-a-bg); color: var(--yb-pay-a-fg); }
+.graph-tag.spec { background: var(--yb-indigo-soft); color: var(--yb-indigo); }
+.graph-tag.hc { background: var(--yb-teal-soft); color: var(--yb-teal); }
+
+.graph-selection-name {
+  margin-top: 10rpx;
+  color: var(--yb-text);
+  font-size: 34rpx;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.graph-center-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 10rpx;
+}
+
+.gc-code {
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--yb-level-track);
+  color: var(--yb-text-3);
+  font-size: 21rpx;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.gc-price {
+  color: var(--yb-now-strong);
+  font-size: 28rpx;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.graph-limit {
+  margin-top: 10rpx;
+  color: var(--yb-text-3);
+  font-size: 23rpx;
+  line-height: 1.55;
+}
+
+.graph-selection-actions {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 18rpx;
+}
+
+.graph-open,
+.graph-focus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  min-height: 76rpx;
+  border-radius: 999rpx;
+  font-size: 25rpx;
+  font-weight: 650;
+}
+
+.graph-open {
+  flex: 1.4;
+  background: var(--yb-primary);
+  color: #ffffff;
+}
+
+.graph-focus {
+  flex: 1;
+  background: var(--yb-primary-soft);
+  border: 1rpx solid var(--yb-chip-on-border);
+  color: var(--yb-primary);
+}
+
+.graph-related-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 22rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid var(--yb-border);
+  color: var(--yb-text);
+  font-size: 25rpx;
+  font-weight: 720;
+}
+
+.graph-related-count {
+  color: var(--yb-text-3);
+  font-size: 22rpx;
+  font-weight: 500;
+}
+
+.graph-related-list {
+  max-height: 460rpx;
+  margin-top: 8rpx;
+}
+
+.graph-related-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 14rpx 4rpx;
+  border-bottom: 1rpx solid var(--yb-border);
+}
+
 .graph-related-row:last-child { border-bottom: 0; }
-.graph-related-icon { display: flex; align-items: center; justify-content: center; width: 42rpx; height: 42rpx; flex: none; border-radius: 10rpx; background: var(--yb-primary-soft); color: var(--yb-primary); font-size: 21rpx; font-weight: 700; }
-.graph-related-icon.drug { border-radius: 50%; background: #e8f0ff; color: #2563eb; }
-.graph-related-icon.spec { border-radius: 6rpx; background: #eceafe; color: #4f46e5; }
-.graph-related-icon.hc { background: #e0f7fb; color: #0e7490; }
+
+.graph-related-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44rpx;
+  height: 44rpx;
+  flex: none;
+  border-radius: 12rpx;
+  background: var(--yb-primary-soft);
+  color: var(--yb-primary);
+  font-size: 20rpx;
+  font-weight: 700;
+}
+.graph-related-icon.drug { border-radius: 50%; background: var(--yb-pay-a-bg); color: var(--yb-pay-a-fg); }
+.graph-related-icon.spec { background: var(--yb-indigo-soft); color: var(--yb-indigo); }
+.graph-related-icon.hc { background: var(--yb-teal-soft); color: var(--yb-teal); }
+
 .graph-related-main { min-width: 0; flex: 1; }
-.graph-related-name, .graph-related-rel { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.graph-related-name { color: var(--yb-text); font-size: 26rpx; }
-.graph-related-rel { margin-top: 2rpx; color: var(--yb-text-3); font-size: 20rpx; }
-.graph-related-arrow { flex: none; color: var(--yb-text-3); font-size: 34rpx; }
-.graph-empty-related, .graph-empty-copy { color: var(--yb-text-3); font-size: 23rpx; line-height: 1.55; }
-.graph-empty-related { padding: 18rpx 0; }
-.graph-more { display: flex; align-items: center; justify-content: center; min-height: 44px; color: var(--yb-primary); font-size: 24rpx; text-align: center; }
-.graph-selection-actions { gap: 12rpx; margin-top: 18rpx; }
-.graph-open, .graph-focus { display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 1; min-width: 0; min-height: 44px; padding: 14rpx; border-radius: 16rpx; font-size: 25rpx; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
-.graph-open { background: var(--yb-btn); color: var(--yb-btn-fg); font-weight: 700; }
-.graph-focus { border: 1rpx solid var(--yb-chip-on-border); background: var(--yb-primary-soft); color: var(--yb-primary); }
-.lang-bo .graph-title { line-height: 1.5; letter-spacing: 0; }
-.lang-bo .graph-toolbar-hint, .lang-bo .graph-note, .lang-bo .graph-truncation { line-height: 1.85; }
-.lang-en .graph-stat-label { min-height: 56rpx; line-height: 1.3; }
+.graph-related-name { display: block; color: var(--yb-text); font-size: 25rpx; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.graph-related-rel-row { display: flex; align-items: center; gap: 6rpx; margin-top: 4rpx; }
+.rel-dot-sm { width: 10rpx; height: 10rpx; border-radius: 50%; flex: none; }
+.graph-related-rel { color: var(--yb-text-3); font-size: 20rpx; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.graph-row-open {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--yb-surface-subtle);
+  border: 1rpx solid var(--yb-border);
+  color: var(--yb-primary);
+  font-size: 21rpx;
+  font-weight: 600;
+}
+
+.graph-empty-related {
+  padding: 20rpx 0;
+  color: var(--yb-text-3);
+  font-size: 23rpx;
+}
+
+.graph-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 68rpx;
+  color: var(--yb-primary);
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+/* ==================== 折叠屏与电脑端全幅画布布局 ==================== */
+@media (min-width: 751px) {
+  .graph-hero {
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto 18px;
+    gap: 14px;
+  }
+  .graph-eyebrow { font-size: 12px; }
+  .graph-title { font-size: 26px; }
+  .graph-sub { font-size: 13px; }
+  .gm-pill { padding: 4px 10px; font-size: 12px; }
+  .graph-search-wrap { width: 100%; box-sizing: border-box; min-height: 48px; padding: 0 10px 0 16px; }
+  .graph-search-input { height: 44px; font-size: 14px; }
+  .graph-search-results { top: 54px; border-radius: 16px; }
+  .graph-search-result { min-height: 52px; padding: 8px 14px; cursor: pointer; }
+  .graph-search-result-main > text:first-child { font-size: 14px; }
+  .graph-search-code { font-size: 12px; }
+  .graph-workspace {
+    max-width: 1180px;
+    margin: 0 auto;
+    gap: 18px;
+  }
+  .graph-shell { border-radius: 24px; }
+  .rel-filter-track { padding: 10px 14px; gap: 8px; }
+  .rel-chip { padding: 5px 12px; font-size: 12px; cursor: pointer; }
+  .rel-chip-dot { width: 8px; height: 8px; }
+  .rel-chip-n { font-size: 11px; }
+  .graph-canvas-box { height: 520px; }
+  .graph-back { left: 14px; top: 14px; padding: 6px 14px 6px 10px; font-size: 12px; cursor: pointer; }
+  .graph-float-tip { right: 14px; top: 14px; padding: 4px 10px; font-size: 11px; }
+  .graph-float-dock { right: 14px; bottom: 14px; padding: 4px 8px; gap: 4px; }
+  .gf-btn { min-width: 32px; height: 32px; font-size: 15px; cursor: pointer; }
+  .gf-btn.is-txt { padding: 0 10px; font-size: 12px; }
+  .gf-zoom { font-size: 12px; }
+  .graph-legend { padding: 10px 16px; font-size: 12px; gap: 10px 16px; }
+  .graph-selection { padding: 20px 22px; border-radius: 22px; }
+  .graph-selection-kicker { font-size: 12px; }
+  .graph-tag { padding: 3px 10px; font-size: 11px; }
+  .graph-selection-name { font-size: 20px; }
+  .gc-code { font-size: 12px; padding: 2px 8px; }
+  .gc-price { font-size: 17px; }
+  .graph-open, .graph-focus { min-height: 42px; font-size: 14px; cursor: pointer; }
+  .graph-related-head { font-size: 14px; }
+  .graph-related-name { font-size: 14px; }
+  .graph-related-rel { font-size: 12px; }
+  .graph-related-row { padding: 10px 6px; cursor: pointer; border-radius: 12px; }
+  .graph-row-open { padding: 4px 10px; font-size: 12px; cursor: pointer; }
+}
+
+@media (min-width: 1024px) {
+  .graph-page {
+    display: block;
+  }
+  .graph-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: start;
+    gap: 24px;
+  }
+  .graph-canvas-box {
+    height: min(68vh, 640px);
+    min-height: 520px;
+    cursor: grab;
+  }
+  .graph-canvas-box:active {
+    cursor: grabbing;
+  }
+  .graph-selection {
+    position: sticky;
+    top: 20px;
+  }
+  .graph-related-list {
+    max-height: 360px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .graph-related-row:hover {
+    background: var(--yb-surface-subtle);
+  }
+  .graph-row-open:hover {
+    background: var(--yb-primary-soft);
+    border-color: var(--yb-chip-on-border);
+  }
+  .gf-btn:hover {
+    background: var(--yb-level-track);
+  }
+  .rel-chip:not(.is-on):hover {
+    border-color: var(--yb-chip-on-border);
+    color: var(--yb-primary);
+  }
+}
 </style>

@@ -4,6 +4,7 @@ import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/un
 import { useContentTranslation } from '../../lib/content'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import YbIcon from '../../components/YbIcon.vue'
 import { localeClass, t } from '../../lib/i18n'
@@ -214,6 +215,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
 
       <view class="spec-disclaimer">{{ t('spec.disclaimer') }}</view>
     </template>
+    <AdNativeCard placement="detail" />
     <SiteFoot />
   </view>
 </template>

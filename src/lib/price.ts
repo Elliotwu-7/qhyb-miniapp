@@ -51,7 +51,7 @@ export function priceText(raw: string, note = '') {
 }
 
 export type HistoryKind = 'future' | 'now' | 'dead'
-export type HistoryRow = PriceEvent & { kind: HistoryKind }
+export type HistoryRow = PriceEvent & { kind: HistoryKind; refId?: string }
 
 export function isStopEvent(event: string) {
   return event.includes('停用') || event.includes('不可再收费')
@@ -102,8 +102,8 @@ export function historyKind(row: PriceEvent, nowMax: number, stopped: boolean): 
   if (isFutureCatalogDate(row.at)) return 'future'
   if (row.event.startsWith('改用')) return 'now'
   if (stopped || isStopEvent(row.event) || isOldEvent(row.event)) return 'dead'
-  const t = historyStamp(row.at)
-  if (t === nowMax) return 'now'
+  const stamp = historyStamp(row.at)
+  if (stamp === nowMax) return 'now'
   return 'dead'
 }
 
@@ -111,15 +111,78 @@ export function decorateHistory(
   history: PriceEvent[],
   item: SearchItem,
   findByName?: (name: string) => SearchItem | undefined,
+  findById?: (id: string) => SearchItem | undefined,
 ): HistoryRow[] {
-  const rows = history.map((row) => {
+  const seenRefs = new Set<string>()
+  const rows: Array<PriceEvent & { refId?: string }> = history.map((row) => {
     let pay = row.payType || ''
-    if (!pay && row.event.startsWith('原') && row.ref && findByName) {
-      pay = findByName(row.ref)?.payType || ''
+    let refId = ''
+    if (row.ref && findByName) {
+      const hit = findByName(row.ref)
+      if (hit) {
+        refId = hit.id
+        if (!pay && row.event.startsWith('原')) pay = hit.payType || ''
+      }
+      seenRefs.add(row.ref)
     }
     if (!pay && !row.event.startsWith('原')) pay = item.payType || ''
-    return { ...row, payType: pay }
+    return { ...row, payType: pay, refId }
   })
+
+  // 1. 详情分片里缺主价格节点时，从条目自身补出基准价格记录
+  if (!rows.length && (item.priceL3 || item.priceL2 || item.priceL1)) {
+    const isStopped = isEffectivelyStopped(item)
+    rows.push({
+      at: isStopped ? (item.stopAt || item.executeAt || '总表') : (item.executeAt || '总表'),
+      event: isStopped ? '停用前价格' : '现行指导价',
+      priceL3: item.priceL3 || '',
+      priceL2: item.priceL2 || '',
+      priceL1: item.priceL1 || '',
+      ref: '',
+      payType: item.payType || item.payClass || '',
+    })
+  }
+
+  // 2. 合并项目（如 25 号文检验类整合项）分片未展开原项目历史价时，从本地目录自动补齐原项目对比价格
+  if (findByName && item.mergeFrom && item.mergeFrom.length) {
+    item.mergeFrom.forEach((origName) => {
+      if (!origName || seenRefs.has(origName)) return
+      const orig = findByName(origName)
+      if (!orig || (!orig.priceL3 && !orig.priceL2 && !orig.priceL1)) return
+      seenRefs.add(origName)
+      rows.push({
+        at: orig.stopAt || (item.executeAt ? item.executeAt.replace(/起$/, '停用') : '合并前'),
+        event: `原「${orig.name}」`,
+        priceL3: orig.priceL3 || '',
+        priceL2: orig.priceL2 || '',
+        priceL1: orig.priceL1 || '',
+        ref: orig.name,
+        payType: orig.payType || orig.payClass || '',
+        refId: orig.id,
+      })
+    })
+  }
+
+  // 3. 已停用/将合并项目的后继替代项目（successors）若未出现在历史中，自动补全「改用」价格记录
+  if (findById && item.successors && item.successors.length) {
+    item.successors.forEach((suc) => {
+      if (!suc.id || seenRefs.has(suc.name)) return
+      const target = findById(suc.id)
+      if (!target || (!target.priceL3 && !target.priceL2 && !target.priceL1)) return
+      seenRefs.add(suc.name)
+      rows.push({
+        at: target.executeAt || item.stopAt || '',
+        event: `改用「${target.name}」`,
+        priceL3: target.priceL3 || '',
+        priceL2: target.priceL2 || '',
+        priceL1: target.priceL1 || '',
+        ref: target.name,
+        payType: target.payType || target.payClass || '',
+        refId: target.id,
+      })
+    })
+  }
+
   const sorted = sortHistory(rows)
   const nowMax = currentStamp(sorted)
   const stopped = isEffectivelyStopped(item)

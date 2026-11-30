@@ -5,11 +5,20 @@ import ResultCard from '../../components/ResultCard.vue'
 import DrugLabelCard from '../../components/DrugLabelCard.vue'
 import { createLabelSearch } from '../../lib/label-search'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import ContentNotice from '../../components/ContentNotice.vue'
 import LoadingBar from '../../components/LoadingBar.vue'
 import SearchTermsNotice from '../../components/SearchTermsNotice.vue'
 import YbIcon from '../../components/YbIcon.vue'
+import {
+  effectiveQuotaOf,
+  grantLocalAdBonus,
+  isUnlimitedProfile,
+  playRewardedVideo,
+  recordLocalQueryUse,
+  resolveRewardedUnit,
+} from '../../lib/ads'
 import { loadSearchTerms } from '../../lib/search-terms'
 import { useContentTranslation } from '../../lib/content'
 import { failMessage } from '../../lib/fail'
@@ -22,7 +31,7 @@ import { enableShare, shareQuery } from '../../lib/share'
 import { isCurrentlyChargeable, isUpcoming, isUpcomingExecute, priceByLevel } from '../../lib/status'
 import { mpCatalogSearch, mpNhcSpec, mpPharmacopoeia, type CatalogSearchCounts, type KgSymptomLab, type NhcSpecHit, type PharmaEntry, type PharmacopoeiaHit, type QuotaInfo, type RefItem } from '../../lib/api'
 import { specAsSearchItem } from '../../lib/nhcSpec'
-import { applyProfile, consumeQuery, hospitalLevel, profile, registered, restoreSession, sessionBusy, setHospitalLevel } from '../../lib/session'
+import { applyProfile, claimAdReward, consumeQuery, hospitalLevel, profile, registered, restoreSession, sessionBusy, setHospitalLevel } from '../../lib/session'
 import { catalogReady, metaReady, refreshCatalogStatuses } from '../../lib/store'
 import { catalogBar } from '../../lib/progress'
 import { routeValue } from '../../lib/route'
@@ -616,6 +625,48 @@ function scrollResultsTop() {
   })
 }
 
+const quotaTick = ref(0)
+const effectiveQuota = computed(() => {
+  void quotaTick.value
+  return effectiveQuotaOf(profile.value)
+})
+const quotaModalOpen = ref(false)
+const quotaAdBusy = ref(false)
+let pendingQuotaSearch: { text: string; targetTab?: OmniTab } | null = null
+
+function openMeTab() {
+  quotaModalOpen.value = false
+  uni.switchTab({ url: '/pages/me/me' })
+}
+
+async function onWatchAdForQuota() {
+  if (quotaAdBusy.value) return
+  quotaAdBusy.value = true
+  let next: Awaited<ReturnType<typeof claimAdReward>> | null = null
+  let granted = 0
+  let resume: { text: string; targetTab?: OmniTab } | null = null
+  try {
+    await playRewardedVideo(resolveRewardedUnit(profile.value))
+    grantLocalAdBonus(effectiveQuota.value.adBonus)
+    quotaTick.value += 1
+    try {
+      next = await claimAdReward()
+    } catch {
+      next = null
+    }
+    granted = next?.granted || next?.quota?.adBonus || effectiveQuota.value.adBonus
+    quotaModalOpen.value = false
+    uni.showToast({ title: t('me.adAdded', { count: granted }), icon: 'success' })
+    resume = pendingQuotaSearch
+    pendingQuotaSearch = null
+    if (resume) void commitSearch(resume.text, resume.targetTab)
+  } catch (err) {
+    uni.showToast({ title: failMessage(err, t('me.adFail')), icon: 'none' })
+  } finally {
+    quotaAdBusy.value = false
+  }
+}
+
 async function commitSearch(text: string, targetTab?: OmniTab) {
   const next = text.trim()
   const version = ++searchVersion
@@ -630,6 +681,13 @@ async function commitSearch(text: string, targetTab?: OmniTab) {
     shown.value = pageSize
     clearSearchRequests()
     ensureCatalog()
+    return
+  }
+  // 已配置不限次数的用户直接放行；其余普通用户严格执行每日查询次数限制，用尽时引导看激励视频加次数
+  const unlimited = isUnlimitedProfile(profile.value)
+  if (!unlimited && effectiveQuota.value.remaining <= 0) {
+    pendingQuotaSearch = { text: next, targetTab }
+    quotaModalOpen.value = true
     return
   }
   searching.value = true
@@ -647,11 +705,21 @@ async function commitSearch(text: string, targetTab?: OmniTab) {
   void refreshNhc(next)
   superSearch.refresh(next)
   searching.value = false
+  if (!unlimited) {
+    recordLocalQueryUse()
+    quotaTick.value += 1
+  }
   if (registered.value) {
     void consumeQuery(next).catch((err) => {
       if (version !== searchVersion) return
-      const denied = err as { quota?: QuotaInfo }
+      const denied = err as { quota?: QuotaInfo; statusCode?: number }
       if (denied.quota && profile.value) applyProfile({ ...profile.value, quota: denied.quota })
+      quotaTick.value += 1
+      if (!isUnlimitedProfile(profile.value) && (denied.statusCode === 429 || denied.quota?.remaining === 0)) {
+        pendingQuotaSearch = { text: next, targetTab }
+        quotaModalOpen.value = true
+        return
+      }
       uni.showToast({ title: failMessage(err, t('home.searchFail')), icon: 'none' })
     })
   }
@@ -1074,6 +1142,16 @@ onShareTimeline(() => ({
               :hover-stay-time="80"
               @click="switchLevel(lv)"
             >{{ levelLabel(lv) }}</view>
+          </view>
+          <view
+            v-if="registered && !effectiveQuota.unlimited"
+            class="top-quota-pill"
+            :class="{ 'is-low': effectiveQuota.remaining <= 2 }"
+            hover-class="is-press"
+            :hover-stay-time="70"
+            @click="quotaModalOpen = true"
+          >
+            <text>余 {{ effectiveQuota.remaining }} 次</text>
           </view>
           <view
             v-if="!registered && !sessionBusy"
@@ -1548,18 +1626,23 @@ onShareTimeline(() => ({
               </view>
               <view v-if="specActive" class="muted spec-note">{{ t('spec.note') }}</view>
               <view v-if="listRows.length || labelHits.length" class="result-list" :class="{ 'is-fresh': listFresh }">
-                <view v-for="item in listRows" :key="item.id" class="result-row" :class="{ 'is-selected': selectedItem?.id === item.id }">
-                  <ResultCard
-                    :item="item"
-                    :level="hospitalLevel"
-                    :query="committed"
-                    :hops="hopsOf(item)"
-                    :pharmacopoeia="pharmaByName[item.name] || NO_PHARMA"
-                    @open="openCard(item)"
-                    @warm="prefetchDetail(item)"
-                    @jump="jumpTo"
-                  />
-                </view>
+                <template v-for="(item, idx) in listRows" :key="item.id">
+                  <view class="result-row" :class="{ 'is-selected': selectedItem?.id === item.id }">
+                    <ResultCard
+                      :item="item"
+                      :level="hospitalLevel"
+                      :query="committed"
+                      :hops="hopsOf(item)"
+                      :pharmacopoeia="pharmaByName[item.name] || NO_PHARMA"
+                      @open="openCard(item)"
+                      @warm="prefetchDetail(item)"
+                      @jump="jumpTo"
+                    />
+                  </view>
+                  <view v-if="idx === 3 && listRows.length > 3" class="result-row is-ad-row">
+                    <AdNativeCard placement="search" compact />
+                  </view>
+                </template>
                 <view v-for="product in labelHits" :key="'label-'+product.id" class="result-row label-result-row" @click="openLabelProduct(product.id)">
                   <DrugLabelCard :product="product" />
                 </view>
@@ -1775,6 +1858,30 @@ onShareTimeline(() => ({
     <view v-if="showTop && !onHome" class="fab-top" hover-class="is-press" :hover-stay-time="80" @click="scrollToTop">
       <YbIcon name="arrow-up" :size="34" />
     </view>
+
+    <!-- 非无限用户查询次数补充弹窗（看激励视频 adunit-cf3def0a6208c346 加次数） -->
+    <view v-if="quotaModalOpen" class="quota-layer" @touchmove.stop.prevent>
+      <view class="quota-backdrop" @click="quotaModalOpen = false" />
+      <view class="quota-sheet" role="dialog" aria-modal="true" @touchmove.stop>
+        <view class="quota-head">
+          <view class="quota-ico"><YbIcon name="sparkles" :size="32" /></view>
+          <view class="quota-head-text">
+            <text class="quota-title">{{ effectiveQuota.remaining <= 0 ? '今日免费查询次数已用完' : `今日剩余 ${effectiveQuota.remaining} 次查询` }}</text>
+            <text class="quota-sub">已使用 {{ effectiveQuota.dailyUsed }} / {{ effectiveQuota.dailyLimit }} 次{{ effectiveQuota.extra ? `（含视频奖励 +${effectiveQuota.extra} 次）` : '' }}</text>
+          </view>
+        </view>
+        <view class="quota-desc">完整观看一次激励视频即可立即增加 {{ effectiveQuota.adBonus }} 次查询额度，也可每日签到免费领取次数。</view>
+        <view class="quota-actions">
+          <view class="yb-btn quota-btn-primary" :class="{ 'is-off': quotaAdBusy }" hover-class="is-press" @click="onWatchAdForQuota">
+            <text>{{ quotaAdBusy ? '正在加载视频…' : `看视频免费 +${effectiveQuota.adBonus} 次` }}</text>
+          </view>
+          <view class="quota-secondary-row">
+            <view class="yb-btn is-ghost quota-btn-sub" hover-class="is-press" @click="openMeTab">去签到领次数</view>
+            <view class="yb-btn is-ghost quota-btn-sub" hover-class="is-press" @click="quotaModalOpen = false">稍后再说</view>
+          </view>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -1853,6 +1960,129 @@ onShareTimeline(() => ({
   color: var(--yb-primary);
   font-size: 20rpx;
   font-weight: 650;
+}
+
+.top-quota-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--yb-glass);
+  border: 1rpx solid var(--yb-border);
+  color: var(--yb-text-2);
+  font-size: 20rpx;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-quota-pill.is-low {
+  background: var(--yb-soon-bg);
+  border-color: var(--yb-soon-border);
+  color: var(--yb-soon-fg);
+}
+
+.result-row.is-ad-row {
+  grid-column: 1 / -1;
+}
+
+/* 次数补充磨砂弹窗 */
+.quota-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 36rpx;
+  box-sizing: border-box;
+}
+
+.quota-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.quota-sheet {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 620rpx;
+  padding: 32rpx 28rpx 26rpx;
+  border-radius: 32rpx;
+  background: var(--yb-surface);
+  border: 1rpx solid var(--yb-glass-border);
+  box-shadow: 0 24rpx 60rpx rgba(15, 23, 42, 0.22);
+}
+
+.quota-head {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.quota-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 68rpx;
+  height: 68rpx;
+  flex: none;
+  border-radius: 20rpx;
+  background: var(--yb-primary-soft);
+  color: var(--yb-primary);
+}
+
+.quota-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+
+.quota-title {
+  color: var(--yb-text);
+  font-size: 30rpx;
+  font-weight: 740;
+}
+
+.quota-sub {
+  color: var(--yb-text-3);
+  font-size: 22rpx;
+}
+
+.quota-desc {
+  margin-top: 18rpx;
+  color: var(--yb-text-2);
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.quota-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  margin-top: 24rpx;
+}
+
+.quota-btn-primary {
+  width: 100%;
+  min-height: 84rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+.quota-secondary-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12rpx;
+}
+
+.quota-btn-sub {
+  min-height: 74rpx;
+  font-size: 24rpx;
 }
 
 .hero-stage {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import HomePill from '../../components/HomePill.vue'
 import YbIcon from '../../components/YbIcon.vue'
@@ -74,6 +75,7 @@ onShareTimeline(() => ({
       </view>
       <view class="p">{{ t('about.contactBody') }}</view>
     </view>
+    <AdNativeCard placement="detail" />
     <SiteFoot />
   </view>
 </template>

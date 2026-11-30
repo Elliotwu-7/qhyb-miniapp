@@ -6,6 +6,7 @@ import AiInterpretation from '../../components/AiInterpretation.vue'
 import EvidenceSheet from '../../components/EvidenceSheet.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
+import AdNativeCard from '../../components/AdNativeCard.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import RelationList from '../../components/RelationList.vue'
 import YbIcon from '../../components/YbIcon.vue'
@@ -752,6 +753,7 @@ watch([themeMode, subset, names, tab], () => {
     </view>
 
     <EvidenceSheet :evidence-id="evidenceId" :version="echoed || pinned" @close="evidenceId = ''" />
+    <AdNativeCard placement="search" />
     <SiteFoot />
   </view>
 </template>

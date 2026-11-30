@@ -11,6 +11,7 @@ import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import ReactionBar from '../../components/ReactionBar.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
+import YbIcon from '../../components/YbIcon.vue'
 import { auditGroupsOf, fetchHcDetail, fetchItemDetail, relatedOf } from '../../lib/data'
 import { enableShare, shareQuery } from '../../lib/share'
 import { findParentItem, mergeAtNote, resolveGuide } from '../../lib/guide'
@@ -626,7 +627,10 @@ onShareTimeline(() => {
           <text v-else-if="drug && item.kind" class="detail-cat-pill">{{ drugKindText(item.kind) }}</text>
           <text v-else-if="consumable && item.hcKind" class="detail-cat-pill">{{ hcKindText(item.hcKind) }}</text>
           <text v-if="payTagClass" class="pay-pill" :class="payTagClass">{{ payLabel(drug ? item.payClass : (item.payType || item.payClass)) }}</text>
-          <text v-if="item.code" class="detail-code-pill" hover-class="is-press" :hover-stay-time="80" @click="copyCode">{{ item.code }} · 复制</text>
+          <view v-if="item.code" class="detail-code-pill" hover-class="is-press" :hover-stay-time="80" @click="copyCode">
+            <text>{{ item.code }}</text>
+            <YbIcon name="copy" :size="22" />
+          </view>
         </view>
         <view class="name" :class="[nameFit, { 'is-stopped': !drug && stopped }]"><text>{{ ctSoft(item.name) }}</text><text v-if="isLimitedDrug(item)" class="limit-badge">{{ t('common.limitedShort') }}</text></view>
         <template v-if="drug">
@@ -716,26 +720,39 @@ onShareTimeline(() => {
       </view>
 
       <view v-if="drug" class="label-entry" hover-class="is-press" :hover-stay-time="80" @click="openLabel">
+        <view class="entry-ico is-blue"><YbIcon name="file-text" :size="30" /></view>
         <view class="label-entry-main">
           <view class="label-entry-title">{{ t('label.title') }}</view>
           <view class="label-entry-sub">{{ t('detail.labelSub') }}</view>
         </view>
-        <text class="label-entry-arrow">›</text>
+        <view class="label-entry-arrow"><YbIcon name="chevron-right" :size="28" /></view>
       </view>
 
       <!-- 药典出处：同一品种可能在不同部都收了（如氯化钠既是化学药又是药用辅料），逐条列。 -->
       <view v-if="drug" class="usage-block">
         <view class="usage-head">
-          <text class="usage-title">{{ t('drug.pharmacopoeia') }}</text>
+          <view class="usage-head-left">
+            <YbIcon name="book" :size="26" />
+            <text class="usage-title">{{ t('drug.pharmacopoeia') }}</text>
+          </view>
         </view>
-        <view v-for="hit in pharmaHits" :key="hit.id" class="usage-body" hover-class="is-press" @click="openPharmacopoeia(hit.id)">{{ hit.name }} · {{ pharmacopoeiaText(hit) }}　阅读正文 ›</view>
-        <view class="usage-body" hover-class="is-press" @click="openPharmacopoeia()">在四部药典中检索此药品 ›</view>
+        <view v-for="hit in pharmaHits" :key="hit.id" class="pharma-link-row" hover-class="is-press" @click="openPharmacopoeia(hit.id)">
+          <text class="pharma-link-text">{{ hit.name }} · {{ pharmacopoeiaText(hit) }}</text>
+          <YbIcon name="chevron-right" :size="26" />
+        </view>
+        <view class="pharma-link-row" hover-class="is-press" @click="openPharmacopoeia()">
+          <text class="pharma-link-text">在四部药典中检索此药品</text>
+          <YbIcon name="chevron-right" :size="26" />
+        </view>
       </view>
 
       <!-- 相关症状（知识图谱经疾病推断）。category/curated 标出来，exact/synonym 不加标签。 -->
       <view v-if="kgSymptoms" class="usage-block kg-block">
         <view class="usage-head">
-          <text class="usage-title">{{ t('kg.related') }}</text>
+          <view class="usage-head-left">
+            <YbIcon name="stethoscope" :size="26" />
+            <text class="usage-title">{{ t('kg.related') }}</text>
+          </view>
           <text v-if="kgTierTag" class="kg-tag">{{ kgTierTag }}</text>
         </view>
         <view class="kg-chips">
@@ -744,36 +761,40 @@ onShareTimeline(() => {
         <view class="muted kg-note">{{ t('kg.disclaimerShort') }}</view>
       </view>
 
-      <!-- 类别级「使用说明」：目录原文入口上方先给出来。这一段是整章通用说明（有的章
-           没有），文字长，先折起几行，点一下展开看全。 -->
+      <!-- 类别级「使用说明」：目录原文入口上方先给出来。 -->
       <view v-if="!drug && !consumable && usageNote" class="usage-block">
         <view class="usage-head">
-          <text class="usage-title">{{ t('guide.usage') }}</text>
+          <view class="usage-head-left">
+            <YbIcon name="info" :size="26" />
+            <text class="usage-title">{{ t('guide.usage') }}</text>
+          </view>
           <text v-if="usageLong" class="usage-more" hover-class="is-press" :hover-stay-time="80" @click="usageOpen = !usageOpen">{{ usageOpen ? t('guide.collapse') : t('guide.expand') }}</text>
         </view>
         <view class="usage-body" :class="{ 'is-clamp': usageLong && !usageOpen }">{{ ct(usageNote) }}</view>
       </view>
 
-      <!-- 展示经过原文列位核验的项目计价说明，和整章通用的使用说明分开。 -->
+      <!-- 项目计价说明 -->
       <view v-if="!drug && !consumable && note" class="usage-block">
         <view class="usage-head">
-          <text class="usage-title">{{ t('guide.priceNote') }}</text>
+          <view class="usage-head-left">
+            <YbIcon name="file-text" :size="26" />
+            <text class="usage-title">{{ t('guide.priceNote') }}</text>
+          </view>
         </view>
         <view class="usage-body">{{ ct(note) }}</view>
       </view>
 
       <view v-if="!drug && !consumable" class="label-entry" hover-class="is-press" :hover-stay-time="80" @click="openGuide">
+        <view class="entry-ico is-indigo"><YbIcon name="layers" :size="30" /></view>
         <view class="label-entry-main">
           <view class="label-entry-title">{{ t('guide.source') }}</view>
           <view class="label-entry-sub">{{ specCodes.length ? t('guide.openSpecSub', { count: specCodes.length }) : t('guide.openSub') }}</view>
         </view>
-        <text class="label-entry-arrow">›</text>
+        <view class="label-entry-arrow"><YbIcon name="chevron-right" :size="28" /></view>
       </view>
 
       <AiInterpretation v-if="pinned" :entity-id="item.id" :version="pinned" :lang="lang" />
 
-      <!-- 规范比收费项目旧是常态，版本对不上也是常态：两种情况都只加一句说明，正文照常列在下面。
-           合并项目按组成项目逐条列，没有规范的也占一行，标「暂无技术规范」。 -->
       <view v-if="specError" class="usage-block">
         <view class="usage-head">
           <text class="usage-title">{{ t('spec.head') }}</text>
@@ -783,12 +804,13 @@ onShareTimeline(() => {
       </view>
 
       <view v-else-if="!specMerged && specCodes.length === 1" class="usage-block">
-        <view class="label-entry" hover-class="is-press" :hover-stay-time="80" @click="openSpec(specCodes[0])">
+        <view class="label-entry is-nested" hover-class="is-press" :hover-stay-time="80" @click="openSpec(specCodes[0])">
+          <view class="entry-ico is-teal"><YbIcon name="file-text" :size="30" /></view>
           <view class="label-entry-main">
             <view class="label-entry-title">{{ t('spec.head') }}</view>
             <view class="label-entry-sub">{{ t('spec.openOne') }}</view>
           </view>
-          <text class="label-entry-arrow">›</text>
+          <view class="label-entry-arrow"><YbIcon name="chevron-right" :size="28" /></view>
         </view>
         <view v-if="specOlder" class="usage-body">{{ t('spec.older', { version: specVersionText }) }}</view>
         <view v-if="specMismatch" class="usage-body">{{ t('spec.versionNote') }}</view>
@@ -810,7 +832,7 @@ onShareTimeline(() => {
                 <text class="detail-spec-name">{{ ct(part.name) }}</text>
                 <text class="detail-spec-meta">{{ specRowMeta(part, code) }}</text>
               </view>
-              <text v-if="code" class="detail-spec-arrow">›</text>
+              <view v-if="code" class="detail-spec-arrow"><YbIcon name="chevron-right" :size="26" /></view>
             </view>
           </template>
         </template>
@@ -820,7 +842,7 @@ onShareTimeline(() => {
               <text class="detail-spec-name">{{ row.name }}</text>
               <text class="detail-spec-meta">{{ row.code }} · {{ t('spec.pageLabel', { page: row.page }) }}</text>
             </view>
-            <text class="detail-spec-arrow">›</text>
+            <view class="detail-spec-arrow"><YbIcon name="chevron-right" :size="26" /></view>
           </view>
         </template>
       </view>
@@ -1043,8 +1065,14 @@ onShareTimeline(() => {
       </view>
 
       <view class="detail-action-row">
-        <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="openGraph">{{ t('detail.graph') }}</view>
-        <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="copyCode">{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</view>
+        <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="openGraph">
+          <YbIcon name="network" :size="28" />
+          <text>{{ t('detail.graph') }}</text>
+        </view>
+        <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="copyCode">
+          <YbIcon name="copy" :size="28" />
+          <text>{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</text>
+        </view>
       </view>
     </view>
     <!-- 前三个分支都没命中（条目不在加载也不在报错，或条目在但三类内容都没算出）时，
@@ -1085,7 +1113,10 @@ onShareTimeline(() => {
   font-weight: 700;
 }
 .detail-code-pill {
-  padding: 4rpx 14rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 5rpx 14rpx;
   border-radius: 999rpx;
   background: var(--yb-level-track);
   color: var(--yb-text-2);
@@ -1182,20 +1213,42 @@ onShareTimeline(() => {
 .label-entry {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  margin-top: 16rpx;
-  padding: 22rpx 22rpx;
+  gap: 18rpx;
+  padding: 22rpx 24rpx;
   border: 1rpx solid var(--yb-border);
-  border-radius: 16rpx;
-  background: var(--yb-surface);
+  border-radius: 26rpx;
+  background: var(--yb-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--yb-card-shadow);
 }
-/* 类别级使用说明：整章通用的那一段，长，默认折 5 行。 */
+.label-entry.is-nested {
+  padding: 4rpx 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.entry-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 60rpx;
+  height: 60rpx;
+  flex: none;
+  border-radius: 18rpx;
+}
+.entry-ico.is-blue { background: var(--yb-primary-soft); color: var(--yb-primary); }
+.entry-ico.is-indigo { background: var(--yb-indigo-soft); color: var(--yb-indigo); }
+.entry-ico.is-teal { background: var(--yb-teal-soft); color: var(--yb-teal); }
 .usage-block {
-  margin-top: 16rpx;
-  padding: 20rpx 22rpx;
+  padding: 24rpx 26rpx;
   border: 1rpx solid var(--yb-border);
-  border-radius: 16rpx;
-  background: var(--yb-level-track);
+  border-radius: 26rpx;
+  background: var(--yb-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--yb-card-shadow);
 }
 .usage-head {
   display: flex;
@@ -1203,15 +1256,38 @@ onShareTimeline(() => {
   justify-content: space-between;
   gap: 16rpx;
 }
+.usage-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  color: var(--yb-primary);
+}
 .usage-title {
-  color: var(--yb-text-2);
+  color: var(--yb-text);
   font-size: 26rpx;
-  font-weight: 600;
+  font-weight: 700;
 }
 .usage-more {
   flex-shrink: 0;
   color: var(--yb-primary);
   font-size: 24rpx;
+  font-weight: 600;
+}
+.pharma-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: 14rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid var(--yb-border);
+  color: var(--yb-text-2);
+  font-size: 25rpx;
+  line-height: 1.5;
+}
+.pharma-link-text {
+  flex: 1;
+  min-width: 0;
 }
 .usage-body {
   margin-top: 10rpx;
@@ -1245,26 +1321,27 @@ onShareTimeline(() => {
   text-overflow: ellipsis;
 }
 .detail-spec-meta { display: block; margin-top: 4rpx; color: var(--yb-text-3); font-size: 21rpx; }
-.detail-spec-arrow { flex: none; color: var(--yb-text-3); font-size: 34rpx; }
+.detail-spec-arrow { flex: none; color: var(--yb-text-4); display: inline-flex; align-items: center; }
 .label-entry-main {
   min-width: 0;
   flex: 1;
 }
 .label-entry-title {
   color: var(--yb-text);
-  font-size: 28rpx;
-  font-weight: 600;
+  font-size: 27rpx;
+  font-weight: 700;
 }
 .label-entry-sub {
-  margin-top: 6rpx;
+  margin-top: 4rpx;
   color: var(--yb-text-3);
   font-size: 22rpx;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 .label-entry-arrow {
   flex: none;
-  color: var(--yb-text-3);
-  font-size: 38rpx;
+  color: var(--yb-text-4);
+  display: inline-flex;
+  align-items: center;
 }
 /* 耗材的价格块：口径写在数字前面，字号比数字小，别让人把采购价当成支付标准 */
 .hc-head-price {
@@ -1401,10 +1478,10 @@ onShareTimeline(() => {
   color: var(--yb-text-3);
   font-size: 23rpx;
 }
-.kg-chips { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 12rpx; }
-.kg-chip { display:flex; align-items:center; min-height:88rpx; box-sizing:border-box; max-width:100%; padding:8rpx 20rpx; border-radius:20rpx; background:var(--yb-surface); color:var(--yb-text-2); font-size:26rpx; overflow-wrap:anywhere; }
-.kg-tag { margin-left:12rpx; padding:2rpx 12rpx; border-radius:8rpx; font-size:22rpx; color:var(--yb-text-2); background:var(--yb-level-track); }
-.kg-note { margin-top: 12rpx; font-size: 22rpx; }
+.kg-chips { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 16rpx; }
+.kg-chip { display: inline-flex; align-items: center; min-height: 62rpx; box-sizing: border-box; max-width: 100%; padding: 8rpx 22rpx; border-radius: 999rpx; background: var(--yb-teal-soft); border: 1rpx solid rgba(13, 148, 136, 0.18); color: var(--yb-teal); font-size: 24rpx; font-weight: 600; overflow-wrap: anywhere; }
+.kg-tag { margin-left: 12rpx; padding: 4rpx 14rpx; border-radius: 999rpx; font-size: 20rpx; font-weight: 600; color: var(--yb-text-3); background: var(--yb-level-track); }
+.kg-note { margin-top: 14rpx; font-size: 22rpx; }
 
 .detail-side-rail { display: none; }
 

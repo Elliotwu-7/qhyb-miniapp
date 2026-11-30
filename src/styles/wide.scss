@@ -1,0 +1,379 @@
+/*
+ * 青保查 · 宽屏响应式布局系统（折叠屏 / 平板 / 桌面 H5）
+ */
+
+.home-layout,
+.search-layout {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-main-column,
+.home-side-column,
+.search-main-column,
+.search-side-column {
+  min-width: 0;
+}
+
+.wide-search-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.wide-search-kicker {
+  color: var(--yb-text-3);
+  font-size: 22rpx;
+  letter-spacing: 0.08em;
+}
+
+.wide-search-scope {
+  color: var(--yb-text);
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.wide-search-note {
+  color: var(--yb-text-2);
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+
+.wide-filter-trigger {
+  width: 100%;
+  box-sizing: border-box;
+  justify-content: center;
+}
+
+@media (min-width: 751px) {
+  .yb-page {
+    width: 100%;
+    max-width: 1280px;
+    margin-left: auto;
+    margin-right: auto;
+    padding: 32px 48px calc(56px + env(safe-area-inset-bottom));
+  }
+
+  .yb-page .home-header,
+  .yb-page .top-bar,
+  .yb-page .search-box,
+  .yb-page .scope-tabs,
+  .yb-page .home-suggest,
+  .yb-page .home-notice,
+  .yb-page .content-notice,
+  .yb-page .filter-toolbar,
+  .yb-page .result-summary,
+  .yb-page .result-list,
+  .yb-page .surface,
+  .yb-page .member-card,
+  .yb-page .site-foot,
+  .yb-page .graph-head,
+  .yb-page .graph-stats,
+  .yb-page .graph-shell,
+  .yb-page .graph-note,
+  .yb-page .graph-selection,
+  .yb-page .ref-card,
+  .yb-page .pharma-card,
+  .yb-page .pharma-search,
+  .yb-page .pharma-volumes,
+  .yb-page .pharma-note,
+  .yb-page .pharma-text {
+    max-width: 1080px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .yb-page .search-box { min-height: 60px; padding: 6px 12px 6px 22px; }
+  .yb-page .search-input { height: 48px; font-size: 16px; }
+  .yb-page .search-placeholder,
+  .yb-page .uni-input-placeholder.search-placeholder { font-size: 15px; }
+  .yb-page .result-card { margin-bottom: 0; }
+  .yb-page .site-foot { margin-top: 48px; }
+  .symptom-page,
+  .rel-page {
+    width: 100%;
+    max-width: 1080px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (min-width: 820px) {
+  .home-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 34%);
+    align-items: start;
+    gap: 28px;
+    width: 100%;
+  }
+
+  .home-side-column {
+    padding: 24rpx 26rpx 26rpx;
+    border: 1rpx solid var(--yb-border);
+    border-radius: 28rpx;
+    background: var(--yb-glass);
+    box-shadow: var(--yb-card-shadow);
+  }
+
+  .search-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 300px);
+    align-items: start;
+    gap: 28px;
+    width: 100%;
+  }
+
+  .search-main-column > .filter-toolbar {
+    display: none;
+  }
+
+  .search-side-column {
+    display: block;
+    min-width: 0;
+    padding: 26rpx;
+    border: 1rpx solid var(--yb-border);
+    border-radius: 28rpx;
+    background: var(--yb-glass);
+    box-shadow: var(--yb-card-shadow);
+  }
+}
+
+@media (max-width: 819px) {
+  .search-side-column {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .yb-page .result-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: stretch;
+  }
+
+  .yb-page .result-list > .result-row { min-width: 0; }
+  .yb-page .result-list > .result-row .result-card { height: 100%; box-sizing: border-box; margin-bottom: 0; }
+}
+
+@media (min-width: 1024px) {
+  .search-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+    gap: 28px;
+    align-items: start;
+  }
+
+  .search-main-column .result-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .search-main-column .result-list > .result-row,
+  .search-main-column .result-list > .result-row .result-card {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 0;
+  }
+
+  .search-main-column .result-list > .result-row.is-selected .result-card {
+    border-color: var(--yb-primary);
+    box-shadow: 0 0 0 3px var(--yb-primary-soft);
+  }
+
+  .search-side-column {
+    position: sticky;
+    top: 20px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .wide-search-panel {
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--yb-border);
+  }
+
+  .wide-preview-panel { margin-top: 18px; padding-top: 4px; }
+  .wide-preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .wide-preview-kicker { color: var(--yb-text-3); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .wide-preview-title { margin-top: 6px; color: var(--yb-text); font-size: 22px; font-weight: 720; line-height: 1.35; }
+  .wide-preview-close {
+    display: flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; flex: none; margin: 0; padding: 0;
+    border: 1px solid var(--yb-border); border-radius: 50%;
+    background: var(--yb-surface); color: var(--yb-text-2);
+  }
+  .wide-preview-close::after { border: 0; }
+  .wide-preview-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; color: var(--yb-text-3); font-size: 13px; }
+  .wide-preview-block {
+    display: flex; flex-direction: column; gap: 6px; margin-top: 16px; padding-top: 14px;
+    border-top: 1px solid var(--yb-border); color: var(--yb-text-2); font-size: 14px; line-height: 1.65;
+  }
+  .wide-preview-label { color: var(--yb-text-3); font-size: 12px; font-weight: 650; }
+  .wide-preview-price {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    margin-top: 18px; padding: 14px 0;
+    border-top: 1px solid var(--yb-border); border-bottom: 1px solid var(--yb-border);
+    color: var(--yb-text-3); font-size: 13px;
+  }
+  .wide-preview-price text:last-child { color: var(--yb-now-strong); font-size: 20px; font-weight: 750; }
+  .wide-preview-loading { padding: 24px 0 8px; }
+  .wide-preview-action { width: 100%; margin-top: 16px; }
+  .wide-preview-empty {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+    margin-top: 20px; padding: 24px 4px 8px; color: var(--yb-text-3);
+  }
+  .wide-preview-empty-mark {
+    display: flex; align-items: center; justify-content: center;
+    width: 42px; height: 42px; border: 1px solid var(--yb-chip-on-border);
+    border-radius: 14px; color: var(--yb-primary);
+  }
+  .wide-preview-empty-title { color: var(--yb-text); font-size: 15px; font-weight: 700; }
+  .wide-preview-empty-note { max-width: 30ch; font-size: 13px; line-height: 1.6; }
+
+  /* 通用双栏数据页 */
+  .about-page,
+  .me-page,
+  .detail-page,
+  .agreement-page,
+  .wide-data-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    align-items: start;
+    column-gap: 32px;
+    row-gap: 20px;
+  }
+
+  .about-page > view,
+  .me-page > view,
+  .detail-page > view,
+  .agreement-page > view,
+  .wide-data-page > view { grid-column: 1 / -1; min-width: 0; }
+
+  .about-page > .about-overview,
+  .me-page > .member-card,
+  .me-page > .warn,
+  .detail-page > .drawer-block,
+  .agreement-page > .legal-section { grid-column: 1; }
+
+  .about-page > .about-privacy,
+  .about-page > .about-contact,
+  .me-page > .me-actions,
+  .me-page > .me-settings,
+  .me-page > .account-row,
+  .agreement-page > .agreement-title,
+  .agreement-page > .agreement-date,
+  .agreement-page > .reader-note,
+  .agreement-page > .contract-button,
+  .agreement-page > .withdraw-button,
+  .agreement-page > .return-button { grid-column: 2; }
+
+  .guide-page > .guide-main,
+  .spec-page > .spec-main,
+  .pharma-page > .pharma-browser,
+  .pharma-page > .pharma-document,
+  .label-page > .label-main,
+  .symptom-page > .symptom-main { grid-column: 1; }
+
+  .guide-page > .guide-side,
+  .spec-page > .spec-actions,
+  .pharma-page > .pharma-title,
+  .pharma-page > .pharma-note,
+  .label-page > .label-tier,
+  .label-page > .label-hint,
+  .symptom-page > .symptom-note { grid-column: 2; }
+
+  .ref-page > .ref-scopes,
+  .ref-page > .ref-search,
+  .ref-page > .ref-chips,
+  .ref-page > .ref-notice { grid-column: 2; }
+  .ref-page > .ref-count,
+  .ref-page > .ref-card { grid-column: 1; }
+
+  .graph-page > .graph-shell { grid-column: 1; }
+  .graph-page > .graph-selection,
+  .graph-page > .graph-note { grid-column: 2; }
+  .graph-page > .graph-selection { position: sticky; top: 20px; }
+
+  .rel-page > .rel-content { grid-column: 1; min-width: 0; }
+
+  .agreement-page > .legal-section,
+  .detail-page > .drawer-block,
+  .pharma-page > .pharma-document,
+  .spec-page > .surface { max-width: 980px; }
+
+  .pharma-browser {
+    display: grid;
+    grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+    align-items: start;
+    gap: 18px 28px;
+  }
+  .pharma-browser > .pharma-search,
+  .pharma-browser > .pharma-volumes,
+  .pharma-browser > picker,
+  .pharma-browser > .pharma-note { grid-column: 1; }
+  .pharma-browser > .pharma-card,
+  .pharma-browser > .pharma-error,
+  .pharma-browser > button { grid-column: 2; }
+
+  .login-page > .login-main { grid-column: 1; }
+  .login-main { display: grid; grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1fr); align-items: start; gap: 28px; }
+  .login-main .login-hero { grid-column: 1; position: sticky; top: 20px; }
+  .login-main .login-form { grid-column: 2; }
+
+  .detail-page > .drawer-block { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; gap: 20px 28px; }
+  .detail-page > .drawer-block > .drawer-head { grid-column: 1; min-width: 0; }
+  .detail-page > .drawer-block > .surface { grid-column: 2; min-width: 0; }
+
+  /* 桌面阅读字号稳定 */
+  .search-main-column .result-card { font-size: 16px; line-height: 1.5; }
+  .search-main-column .result-name,
+  .search-main-column .result-name.fit-1 { font-size: 22px; line-height: 1.35; }
+  .search-main-column .result-name.fit-2 { font-size: 19px; line-height: 1.4; }
+  .search-main-column .result-name.fit-3 { font-size: 17px; line-height: 1.45; }
+  .search-main-column .result-meta,
+  .search-main-column .result-note,
+  .search-main-column .price-live text.label,
+  .search-main-column .price-future text.label,
+  .search-main-column .price-dead text.label { font-size: 14px; }
+  .search-main-column .result-cta { min-height: 46px; padding: 12px 24px; font-size: 15px; line-height: 1.5; }
+  .search-main-column .status-strip { padding: 10px 24px; font-size: 13px; }
+  .search-main-column .result-summary { font-size: 14px; line-height: 1.5; }
+  .search-side-column { font-size: 15px; line-height: 1.5; }
+  .wide-search-kicker { font-size: 12px; }
+  .wide-search-scope { font-size: 20px; line-height: 1.35; }
+  .wide-search-note { font-size: 14px; }
+  .wide-preview-action { font-size: 15px; line-height: 1.5; }
+}
+
+@media (min-width: 1100px) {
+  .yb-page { max-width: 1440px; padding-left: 72px; padding-right: 72px; }
+  .yb-page .filter-sheet { width: min(760px, calc(100% - 96px)); max-height: min(760px, 82vh); }
+  .yb-page .graph-canvas-box { height: min(70vh, 820px); }
+}
+
+@media (min-width: 1440px) {
+  .wide-data-page { grid-template-columns: minmax(0, 1fr) 380px; column-gap: 40px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .yb-page .yb-btn,
+  .yb-page .chip,
+  .yb-page .entry,
+  .yb-page .tool-card,
+  .yb-page .result-card,
+  .yb-page .back-home,
+  .yb-page .site-link,
+  .yb-page .scope-tab,
+  .yb-page .filter-trigger,
+  .yb-page .filter-option,
+  .yb-page .graph-tool,
+  .yb-page .rel-hit,
+  .yb-page .ref-card {
+    cursor: pointer;
+  }
+}

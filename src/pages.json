@@ -117,8 +117,8 @@
     }
   },
   "tabBar": {
-    "color": "#6b7280",
-    "selectedColor": "#2660ff",
+    "color": "#64748b",
+    "selectedColor": "#2563eb",
     "backgroundColor": "#ffffff",
     "borderStyle": "black",
     "list": [
@@ -140,8 +140,8 @@
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "青保查",
-    "navigationBarBackgroundColor": "#F5F8FC",
-    "backgroundColor": "#F5F8FC",
+    "navigationBarBackgroundColor": "#EFF4FC",
+    "backgroundColor": "#F4F7FB",
     "pageOrientation": "auto",
     "rpxCalcMaxDeviceWidth": 960,
     "rpxCalcBaseDeviceWidth": 375,

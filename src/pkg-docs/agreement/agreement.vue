@@ -66,11 +66,12 @@ function withdraw() {
 </template>
 
 <style scoped>
-.agreement-title { font-size:38rpx; font-weight:700; line-height:1.6; overflow-wrap:anywhere; }
-.agreement-date { color:var(--yb-text-3); margin:16rpx 0; font-size:24rpx; }
-.reader-note { padding:24rpx; background:var(--yb-primary-soft); color:var(--yb-text-2); border-radius:16rpx; line-height:1.8; }
-.legal-section { margin:32rpx 0; }
-.legal-heading { font-size:30rpx; font-weight:600; margin-bottom:12rpx; }
-.legal-body { font-size:28rpx; line-height:1.9; color:var(--yb-text-2); overflow-wrap:anywhere; }
-.agreement-page button { white-space:normal; min-height:44px; height:auto; line-height:1.7; margin-top:24rpx; }
+.agreement-title { font-size: 38rpx; font-weight: 750; line-height: 1.4; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.agreement-date { color: var(--yb-text-3); margin: 10rpx 0 18rpx; font-size: 23rpx; }
+.reader-note { padding: 22rpx 24rpx; background: var(--yb-primary-soft); border: 1rpx solid var(--yb-chip-on-border); color: var(--yb-text-2); border-radius: 22rpx; font-size: 24rpx; line-height: 1.75; margin-bottom: 20rpx; }
+.legal-section { margin: 0 0 18rpx; padding: 24rpx 26rpx; border-radius: 26rpx; background: var(--yb-glass); border: 1rpx solid var(--yb-border); box-shadow: var(--yb-card-shadow); }
+.legal-heading { font-size: 28rpx; font-weight: 700; color: var(--yb-text); margin-bottom: 10rpx; }
+.legal-body { font-size: 26rpx; line-height: 1.85; color: var(--yb-text-2); overflow-wrap: anywhere; }
+.agreement-page button { white-space: normal; min-height: 84rpx; height: auto; line-height: 1.5; margin-top: 16rpx; }
+.agreement-page button::after { border: 0; }
 </style>

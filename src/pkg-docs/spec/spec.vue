@@ -5,6 +5,7 @@ import { useContentTranslation } from '../../lib/content'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
+import YbIcon from '../../components/YbIcon.vue'
 import { localeClass, t } from '../../lib/i18n'
 import { CatalogVersionMismatch, loadSpec, nhcSpecDocument, specNodeId, type SpecDetail } from '../../lib/nhcSpec'
 import { drawerPrice } from '../../lib/price'
@@ -191,7 +192,7 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
               <text class="spec-item-meta">{{ row.code || t('result.noCode') }} · {{ row.unit || t('detail.unit') }}</text>
             </view>
             <text class="spec-item-price">{{ priceOf(row) }}</text>
-            <text class="spec-item-arrow">›</text>
+            <view class="spec-item-arrow"><YbIcon name="chevron-right" :size="26" /></view>
           </view>
           <view v-if="hiddenItems && !itemsOpen" class="spec-more" hover-class="is-press" :hover-stay-time="80" @click="itemsOpen = true">
             {{ t('spec.moreItems', { count: hiddenItems }) }}
@@ -218,26 +219,26 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ code: code
 </template>
 
 <style lang="scss" scoped>
-.spec-page { padding: 28rpx 24rpx calc(48rpx + env(safe-area-inset-bottom)); }
-.spec-head { padding: 8rpx 8rpx 20rpx; }
-.spec-eyebrow { color: var(--yb-primary); font-size: 22rpx; font-weight: 700; letter-spacing: .12em; }
-.spec-title { margin-top: 8rpx; color: var(--yb-text); font-size: 44rpx; font-weight: 760; line-height: 1.35; }
+.spec-page { padding: 24rpx 28rpx calc(56rpx + env(safe-area-inset-bottom)); }
+.spec-head { padding: 6rpx 4rpx 20rpx; }
+.spec-eyebrow { color: var(--yb-primary); font-size: 22rpx; font-weight: 700; letter-spacing: .08em; }
+.spec-title { margin-top: 8rpx; color: var(--yb-text); font-size: 40rpx; font-weight: 750; line-height: 1.32; letter-spacing: -0.02em; }
 .spec-sub { margin-top: 10rpx; color: var(--yb-text-3); font-size: 23rpx; line-height: 1.5; }
 .spec-english { margin-top: 6rpx; color: var(--yb-text-3); font-size: 22rpx; line-height: 1.5; }
-.spec-actions { display: flex; gap: 12rpx; margin: 0 0 20rpx; }
-.spec-action { display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 1; min-width: 0; min-height: 44px; padding: 14rpx; border-radius: 16rpx; background: var(--yb-btn); color: var(--yb-btn-fg); font-size: 25rpx; font-weight: 700; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
-.spec-action.is-ghost { border: 1rpx solid var(--yb-chip-on-border); background: var(--yb-primary-soft); color: var(--yb-primary); font-weight: 400; }
-.spec-copy { color: var(--yb-text); font-size: 28rpx; line-height: 1.75; white-space: pre-wrap; }
+.spec-actions { display: flex; gap: 14rpx; margin: 0 0 20rpx; }
+.spec-action { display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex: 1; min-width: 0; min-height: 82rpx; padding: 14rpx 20rpx; border-radius: 999rpx; background: var(--yb-btn); color: var(--yb-btn-fg); font-size: 25rpx; font-weight: 650; line-height: 1.4; text-align: center; overflow-wrap: anywhere; box-shadow: 0 6rpx 18rpx rgba(37, 99, 235, 0.2); }
+.spec-action.is-ghost { border: 1rpx solid var(--yb-chip-on-border); background: var(--yb-primary-soft); color: var(--yb-primary); font-weight: 600; box-shadow: none; }
+.spec-copy { color: var(--yb-text-2); font-size: 27rpx; line-height: 1.75; white-space: pre-wrap; }
 .spec-divider { height: 1rpx; margin: 20rpx 0; background: var(--yb-border); }
 .spec-items-head { display: flex; align-items: baseline; justify-content: space-between; }
 .spec-items-count { color: var(--yb-text-3); font-size: 22rpx; }
 .spec-item { display: flex; align-items: center; gap: 12rpx; min-height: 88rpx; border-bottom: 1rpx solid var(--yb-border); }
 .spec-item:last-of-type { border-bottom: 0; }
 .spec-item-main { min-width: 0; flex: 1; }
-.spec-item-name { display: block; overflow: hidden; color: var(--yb-text); font-size: 27rpx; white-space: nowrap; text-overflow: ellipsis; }
+.spec-item-name { display: block; overflow: hidden; color: var(--yb-text); font-size: 27rpx; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
 .spec-item-meta { display: block; margin-top: 4rpx; color: var(--yb-text-3); font-size: 21rpx; }
-.spec-item-price { flex: none; color: var(--yb-primary); font-size: 27rpx; font-weight: 700; }
-.spec-item-arrow { flex: none; color: var(--yb-text-3); font-size: 34rpx; }
+.spec-item-price { flex: none; color: var(--yb-now); font-size: 27rpx; font-weight: 700; font-variant-numeric: tabular-nums; }
+.spec-item-arrow { flex: none; color: var(--yb-text-4); display: inline-flex; align-items: center; }
 .spec-more { display: flex; align-items: center; justify-content: center; min-height: 44px; color: var(--yb-primary); font-size: 24rpx; text-align: center; }
 .spec-pdf { margin-top: 16rpx; }
 .spec-note { margin-top: 14rpx; color: var(--yb-text-3); font-size: 22rpx; line-height: 1.6; }

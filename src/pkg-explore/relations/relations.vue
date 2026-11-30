@@ -8,6 +8,7 @@ import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import RelationList from '../../components/RelationList.vue'
+import YbIcon from '../../components/YbIcon.vue'
 import { mpCatalogItem, mpCatalogSearch, mpKnowledgeRelations, type KnowledgeRelation, type SearchItem } from '../../lib/api'
 import { catalogBase } from '../../lib/data'
 import { catalogCached, catalogReady } from '../../lib/store'
@@ -692,7 +693,7 @@ watch([themeMode, subset, names, tab], () => {
     <view v-else class="rel-content">
       <view class="rel-center">
         <view class="rel-center-row">
-          <view class="rel-hit" hover-class="is-press" :hover-stay-time="80" @click="backOrHome">‹</view>
+          <view class="rel-hit" hover-class="is-press" :hover-stay-time="80" @click="backOrHome"><YbIcon name="chevron-left" :size="26" /></view>
           <text class="rel-h">{{ centerName }}</text>
         </view>
         <view v-if="centerItem" class="muted">{{ priceLine(centerItem) }}</view>
@@ -756,24 +757,79 @@ watch([themeMode, subset, names, tab], () => {
 </template>
 
 <style lang="scss" scoped>
-.rel-page { padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
-.rel-h { display: block; font-size: 18px; font-weight: 600; margin-bottom: 8px; }
-.muted { color: var(--yb-text-3); font-size: 13px; margin-top: 4px; }
-.rel-note { color: var(--yb-text-3); font-size: 12px; margin: 8px 0; }
-.rel-block { margin-top: 16px; }
-.rel-input { box-sizing: border-box; width: 100%; min-height: 44px; margin: 12px 0; padding: 0 12px; border: 1px solid var(--yb-border); border-radius: 8px; background: var(--yb-surface); color: var(--yb-text); }
-.rel-hit { box-sizing: border-box; max-width: 100%; min-width: 44px; min-height: 44px; padding: 8px 12px; margin: 4px 8px 4px 0; display: inline-flex; align-items: center; border-radius: 8px; background: var(--yb-clear-bg); font-size: 13px; }
-.rel-hit.is-on { background: var(--yb-rel-mention, #2563eb); color: #fff; }
-.rel-choice { display: flex; }
-.rel-tabs, .rel-filters, .rel-center-row { display: flex; flex-wrap: wrap; align-items: center; }
-.rel-center { margin-bottom: 16px; }
-.rel-summary { margin-top: 16px; padding: 12px; border-radius: 12px; background: var(--yb-surface); }
+.rel-page { padding: 24rpx 28rpx calc(56rpx + env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
+.rel-h { display: block; font-size: 34rpx; font-weight: 720; margin-bottom: 10rpx; color: var(--yb-text); }
+.muted { color: var(--yb-text-3); font-size: 24rpx; margin-top: 6rpx; }
+.rel-note { color: var(--yb-text-3); font-size: 22rpx; margin: 12rpx 0; }
+.rel-block { margin-top: 26rpx; }
+.rel-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88rpx;
+  margin: 18rpx 0;
+  padding: 0 28rpx;
+  border: 1.5rpx solid var(--yb-search-border);
+  border-radius: 999rpx;
+  background: var(--yb-search-bg);
+  box-shadow: var(--yb-search-shadow);
+  color: var(--yb-text);
+  font-size: 27rpx;
+}
+.rel-hit {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 72rpx;
+  min-height: 68rpx;
+  padding: 10rpx 22rpx;
+  margin: 6rpx 12rpx 6rpx 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid var(--yb-border);
+  border-radius: 999rpx;
+  background: var(--yb-glass);
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.03);
+  color: var(--yb-text-2);
+  font-size: 24rpx;
+  font-weight: 500;
+}
+.rel-hit.is-on {
+  background: var(--yb-primary);
+  border-color: var(--yb-primary);
+  color: #ffffff;
+  font-weight: 650;
+}
+.rel-choice {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  border-radius: 22rpx;
+  padding: 18rpx 24rpx;
+  margin: 10rpx 0;
+}
+.rel-tabs, .rel-filters, .rel-center-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6rpx; }
+.rel-center {
+  margin-bottom: 20rpx;
+  padding: 24rpx;
+  border-radius: 28rpx;
+  background: var(--yb-glass);
+  border: 1rpx solid var(--yb-border);
+  box-shadow: var(--yb-card-shadow);
+}
+.rel-summary {
+  margin-top: 20rpx;
+  padding: 24rpx;
+  border-radius: 26rpx;
+  background: var(--yb-glass);
+  border: 1rpx solid var(--yb-border);
+  box-shadow: var(--yb-card-shadow);
+}
 .rel-tone-spec_correspondence { border-left: 3px solid var(--yb-rel-spec); }
 .rel-tone-succession { border-left: 3px solid var(--yb-rel-succession); }
 .rel-tone-source_mention { border-left: 3px solid var(--yb-rel-mention); }
 .rel-tone-audit_constraint { border-left: 3px solid var(--yb-rel-audit); }
 .rel-tone-same_class { border-left: 3px solid var(--yb-rel-class); }
-.rel-canvas { width: 100%; height: 320px; border-radius: 12px; }
+.rel-canvas { width: 100%; height: 320px; border-radius: 24rpx; border: 1rpx solid var(--yb-border); }
 @media (max-height: 500px) {
   .rel-canvas { height: 46vh; max-height: 320px; }
 }

@@ -9,6 +9,7 @@ import SiteFoot from '../../components/SiteFoot.vue'
 import ContentNotice from '../../components/ContentNotice.vue'
 import LoadingBar from '../../components/LoadingBar.vue'
 import SearchTermsNotice from '../../components/SearchTermsNotice.vue'
+import YbIcon from '../../components/YbIcon.vue'
 import { loadSearchTerms } from '../../lib/search-terms'
 import { useContentTranslation } from '../../lib/content'
 import { failMessage } from '../../lib/fail'
@@ -106,7 +107,15 @@ const onHome = computed(
 )
 
 const hotItems = computed(() => meta.value.common || [])
+const hotExpanded = ref(false)
+const visibleHotItems = computed(() => (hotExpanded.value ? hotItems.value : hotItems.value.slice(0, 6)))
 const scopes: SearchScope[] = ['all', 'service', 'drug', 'consumable', 'spec']
+const quickScopes: Array<{ key: SearchScope; icon: 'flask' | 'pill' | 'box' | 'file-text' }> = [
+  { key: 'service', icon: 'flask' },
+  { key: 'drug', icon: 'pill' },
+  { key: 'consumable', icon: 'box' },
+  { key: 'spec', icon: 'file-text' },
+]
 const scopeKeys = { all: 'common.all', service: 'common.medicalService', drug: 'common.drug', consumable: 'common.consumable', spec: 'common.spec' }
 const drugFilters: DrugFilter[] = ['all', 'classA', 'classB', 'limited', 'outside']
 const hcFilters: ConsumableFilter[] = ['all', 'catalog', 'product', 'lot']
@@ -954,46 +963,61 @@ onShareTimeline(() => ({
   <page-meta :page-style="filterOpen ? 'overflow: hidden;' : ''" />
   <view class="yb-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <LocalApiBadge />
-    <!-- 搜索状态下的顶栏：返回首页钉在最上面最左侧。 -->
+
+    <!-- 搜索工作台顶栏 -->
     <view v-if="!onHome" class="top-bar">
       <view class="back-home" hover-class="is-press" :hover-stay-time="80" @click="backHome">
-        <view class="back-chevron" />
+        <YbIcon name="chevron-left" :size="28" />
         <text class="back-text">{{ t('home.backHome') }}</text>
       </view>
       <text class="back-where">{{ scope === 'all' ? t('home.browse') : t(scopeKeys[scope]) }}</text>
     </view>
 
-    <view v-if="onHome" class="hero-banner yb-in">
-      <view class="hero-orb hero-orb-1" />
-      <view class="hero-orb hero-orb-2" />
-      <view class="hero-banner-top">
-        <image class="hero-logo" src="/static/logo.png" mode="aspectFit" />
-        <view class="hero-text">
-          <view class="hero-kicker">{{ t('home.kicker') }}</view>
-          <view class="hero-title">{{ t('home.title') }}</view>
+    <!-- 首页：Apple Health 清雅极简顶栏（无厚重横幅盒） -->
+    <view v-if="onHome" class="home-header yb-in">
+      <view class="brand-lockup">
+        <image class="brand-logo" src="/static/logo.png" mode="aspectFit" />
+        <view class="brand-text">
+          <text class="brand-title">{{ t('home.title') }}</text>
+          <view class="brand-sub-row">
+            <view v-if="meta.stats.version" class="brand-ver">
+              <view class="brand-ver-dot" />
+              <text>{{ meta.stats.version }}</text>
+            </view>
+            <text class="brand-kicker">{{ t('home.kicker') }}</text>
+          </view>
         </view>
       </view>
-      <view class="hero-banner-foot">
-        <view class="hero-ver-pill">
-          <view class="hero-ver-dot" />
-          <text>{{ meta.stats.version ? `目录 ${meta.stats.version} · 实时同步` : t('home.loading') }}</text>
-        </view>
-        <view class="hero-lv-pills">
+      <view class="header-actions">
+        <view class="mini-lv-switch" role="radiogroup">
           <view
             v-for="lv in levels"
             :key="lv"
-            class="hero-lv-pill"
+            class="mini-lv-opt"
             :class="{ 'is-on': hospitalLevel === lv }"
             hover-class="is-press"
             :hover-stay-time="80"
             @click="switchLevel(lv)"
           >{{ levelLabel(lv) }}</view>
         </view>
+        <view
+          v-if="!registered && !sessionBusy"
+          class="header-login-pill"
+          hover-class="is-press"
+          :hover-stay-time="80"
+          @click="goLogin"
+        >
+          <YbIcon name="user" :size="24" />
+          <text>{{ t('me.freeLogin') }}</text>
+        </view>
       </view>
     </view>
 
-    <view class="search-box" :class="[{ 'is-on': focused, 'is-overlap': onHome }]">
-      <view class="search-icon">⌕</view>
+    <!-- 视觉焦点：悬浮通透搜索框 -->
+    <view class="search-box" :class="{ 'is-on': focused, 'is-hero': onHome }">
+      <view class="search-icon">
+        <YbIcon name="search" :size="34" />
+      </view>
       <input
         class="search-input"
         :class="{ 'is-tibetan': tibetanQuery }"
@@ -1010,192 +1034,301 @@ onShareTimeline(() => ({
         @focus="focused = true"
         @blur="focused = false"
       />
-      <view class="search-clear" :class="{ 'is-hidden': !q }" hover-class="is-press" :hover-stay-time="80" @click="onClear">×</view>
-      <button class="search-submit" :loading="searching" @click="onConfirm">{{ t('tab.search') }}</button>
+      <view
+        class="search-clear"
+        :class="{ 'is-hidden': !q }"
+        hover-class="is-press"
+        :hover-stay-time="80"
+        @click="onClear"
+      >
+        <YbIcon name="close" :size="24" />
+      </view>
+      <button class="search-submit" :loading="searching" hover-class="is-press" @click="onConfirm">{{ t('tab.search') }}</button>
     </view>
 
     <SearchTermsNotice :query="q" />
-    <view class="scope-tabs">
-      <view v-for="option in scopes" :key="option" class="scope-tab"
-        role="button" :aria-label="t(scopeKeys[option])" :aria-pressed="scope === option"
-        :class="{ 'is-on': scope === option }" hover-class="is-press" :hover-stay-time="80"
-        @click="setScope(option)">{{ t(localeClass === 'lang-en' ? 'search.tab.' + option : scopeKeys[option]) }}</view>
+
+    <!-- 首页：轻量分类直达药丸（取代厚重的 5 格分段条） -->
+    <view v-if="onHome" class="quick-scopes yb-in yb-in-2">
+      <view
+        v-for="item in quickScopes"
+        :key="item.key"
+        class="quick-scope-pill"
+        hover-class="is-press"
+        :hover-stay-time="80"
+        @click="setScope(item.key)"
+      >
+        <YbIcon :name="item.icon" :size="26" />
+        <text>{{ t(localeClass === 'lang-en' ? 'search.tab.' + item.key : scopeKeys[item.key]) }}</text>
+      </view>
     </view>
 
-    <view v-if="onHome" class="yb-in yb-in-2">
+    <!-- 搜索工作台：5 栏分段切换 -->
+    <view v-else class="scope-tabs">
+      <view
+        v-for="option in scopes"
+        :key="option"
+        class="scope-tab"
+        role="button"
+        :aria-label="t(scopeKeys[option])"
+        :aria-pressed="scope === option"
+        :class="{ 'is-on': scope === option }"
+        hover-class="is-press"
+        :hover-stay-time="80"
+        @click="setScope(option)"
+      >{{ t(localeClass === 'lang-en' ? 'search.tab.' + option : scopeKeys[option]) }}</view>
+    </view>
+
+    <!-- 首页主内容（极速搜索优先：历史 + 精简常见词 → 单排横滑工具条 → 轻盈目录概览） -->
+    <view v-if="onHome" class="home-body yb-in yb-in-2">
+      <view v-if="homeNotice" class="home-notice">
+        <YbIcon name="info" :size="28" />
+        <text class="notice-text">{{ homeNotice }}</text>
+      </view>
+      <view v-if="error" class="home-notice">
+        <text class="notice-text">{{ error }}</text>
+        <button class="yb-btn is-ghost notice-btn" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button>
+      </view>
+      <view v-else-if="warnings.length" class="home-notice">
+        <text class="notice-text">{{ t('audit.partialCatalog') }}</text>
+        <button class="yb-btn is-ghost notice-btn" :disabled="catalogBusy" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button>
+      </view>
+      <LoadingBar v-if="loading && !error" :percent="catalogBar" :label="t('home.loadingCatalog')" />
+
       <view class="home-layout">
         <view class="home-main-column">
-          <view v-if="!registered && !sessionBusy" class="login-strip">
-            <text class="login-strip-text">{{ t('home.loginRequired') }}</text>
-            <view class="login-strip-btn" hover-class="is-press" :hover-stay-time="80" @click="goLogin">{{ t('me.freeLogin') }} ›</view>
-          </view>
-          <view v-if="homeNotice" class="home-notice">{{ homeNotice }}</view>
-          <view v-if="error" class="home-notice">{{ error }}<button class="yb-btn is-ghost" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
-          <view v-else-if="warnings.length" class="home-notice">{{ t('audit.partialCatalog') }}<button class="yb-btn is-ghost" :disabled="catalogBusy" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
-          <view v-if="heroMeta && !loading" class="hero-meta home-hero-meta">{{ heroMeta }}</view>
-          <LoadingBar v-if="loading && !error" :percent="catalogBar" :label="t('home.loadingCatalog')" />
-        </view>
-        <view class="home-side-column">
-          <view class="home-suggest">
-        <view v-if="history.length" class="home-block">
-          <view class="home-block-head">
-            <text class="h">{{ t('home.history') }}</text>
-            <text class="history-more" hover-class="is-press" :hover-stay-time="80" @click="wipeHistory">{{ t('home.clear') }}</text>
-          </view>
-          <view class="chips chips-left">
-            <view v-for="row in history" :key="row.q" class="chip chip-history" hover-class="is-press" :hover-stay-time="80">
-              <text class="chip-text" @click="requestSearch(row.q)">{{ ctSoft(row.q) }}</text>
-              <text class="chip-x" hover-class="is-press" :hover-stay-time="80" @click="dropHistory(row.q)">×</text>
-            </view>
-          </view>
-        </view>
-        <view v-if="hotItems.length" class="home-block">
-          <view class="home-block-head">
-            <text class="h">{{ t('home.common') }}</text>
-          </view>
-          <view class="chips chips-left">
-            <view v-for="row in hotItems" :key="row.q" class="chip" hover-class="is-press" :hover-stay-time="80" @click="requestSearch(row.q)">
-              {{ ctSoft(row.q) }}<text v-if="row.hint" class="chip-hint">{{ localizedHint(row.hint) }}</text>
-            </view>
-          </view>
-        </view>
-        <view class="home-block">
-          <view class="home-block-head">
-            <text class="h">{{ t('home.entries') }}</text>
-          </view>
-          <view class="bento-grid">
-            <view class="bento-card is-cyan" hover-class="is-press" :hover-stay-time="80" @click="openSymptom">
-              <view class="bento-head">
-                <view class="bento-icon is-cyan">✦</view>
-                <text class="bento-tag">25号文</text>
+          <!-- 搜索历史 -->
+          <view v-if="history.length" class="home-section">
+            <view class="home-block-head">
+              <view class="block-title-with-ico">
+                <YbIcon name="clock" :size="26" />
+                <text class="h">{{ t('home.history') }}</text>
               </view>
-              <text class="bento-title">{{ t('kg.title') }}</text>
-              <text class="bento-sub">{{ t('kg.subtitle') }}</text>
-            </view>
-            <view class="bento-card is-blue" hover-class="is-press" :hover-stay-time="80" @click="browseCatalog">
-              <view class="bento-head">
-                <view class="bento-icon is-blue">▤</view>
+              <view class="history-more" hover-class="is-press" :hover-stay-time="80" @click="wipeHistory">
+                <YbIcon name="trash" :size="24" />
+                <text>{{ t('home.clear') }}</text>
               </view>
-              <text class="bento-title">{{ t('home.browse') }}</text>
-              <text class="bento-sub">{{ liveCount ? `${liveCount} 项在用` : '全量目录' }}</text>
             </view>
-            <view class="bento-card is-indigo" hover-class="is-press" :hover-stay-time="80" @click="openGraph">
-              <view class="bento-head">
-                <view class="bento-icon is-indigo">◎</view>
+            <view class="chips chips-left">
+              <view v-for="row in history" :key="row.q" class="chip chip-history" hover-class="is-press" :hover-stay-time="80">
+                <text class="chip-text" @click="requestSearch(row.q)">{{ ctSoft(row.q) }}</text>
+                <view class="chip-x" hover-class="is-press" :hover-stay-time="80" @click="dropHistory(row.q)">
+                  <YbIcon name="close" :size="20" />
+                </view>
               </view>
-              <text class="bento-title">{{ t('home.graph') }}</text>
-              <text class="bento-sub">项目·药品·耗材</text>
-            </view>
-            <view class="bento-card is-teal" hover-class="is-press" :hover-stay-time="80" @click="openPharmacopoeia">
-              <view class="bento-head">
-                <view class="bento-icon is-teal">◈</view>
-              </view>
-              <text class="bento-title">{{ localeClass.includes('en') ? 'Pharmacopoeia' : '中国药典' }}</text>
-              <text class="bento-sub">2025年版四部</text>
-            </view>
-            <view class="bento-card is-amber" hover-class="is-press" :hover-stay-time="80" @click="openRef">
-              <view class="bento-head">
-                <view class="bento-icon is-amber">☰</view>
-              </view>
-              <text class="bento-title">{{ t('ref.nav') }}</text>
-              <text class="bento-sub">{{ t('ref.eyebrow') }}</text>
-            </view>
-            <view class="bento-card is-violet" hover-class="is-press" :hover-stay-time="80" @click="openRelations">
-              <view class="bento-head">
-                <view class="bento-icon is-violet">⇄</view>
-              </view>
-              <text class="bento-title">{{ t('nav.relations') }}</text>
-              <text class="bento-sub">按关联类型查找</text>
             </view>
           </view>
-      </view>
-        </view>
-      </view>
-      </view>
-      </view>
-      <SiteFoot v-if="onHome" />
 
+          <!-- 常见项目（默认精简展示 6 项，保持首屏透气） -->
+          <view v-if="hotItems.length" class="home-section">
+            <view class="home-block-head">
+              <view class="block-title-with-ico">
+                <YbIcon name="sparkles" :size="26" />
+                <text class="h">{{ t('home.common') }}</text>
+              </view>
+              <view
+                v-if="hotItems.length > 6"
+                class="history-more"
+                hover-class="is-press"
+                :hover-stay-time="80"
+                @click="hotExpanded = !hotExpanded"
+              >
+                <text>{{ hotExpanded ? (localeClass.includes('en') ? 'Less' : '收起') : (localeClass.includes('en') ? 'More' : '全部') }}</text>
+              </view>
+            </view>
+            <view class="chips chips-left">
+              <view
+                v-for="row in visibleHotItems"
+                :key="row.q"
+                class="chip hot-chip"
+                hover-class="is-press"
+                :hover-stay-time="80"
+                @click="requestSearch(row.q)"
+              >
+                <text>{{ ctSoft(row.q) }}</text>
+                <text v-if="row.hint" class="chip-hint">{{ localizedHint(row.hint) }}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 工具与专题入口：单排横滑清雅玻璃卡片条 -->
+        <view class="home-side-column">
+          <view class="home-section tools-section">
+            <view class="home-block-head">
+              <text class="h">{{ t('home.entries') }}</text>
+            </view>
+            <scroll-view scroll-x :show-scrollbar="false" class="tools-scroll">
+              <view class="tools-track">
+                <view class="tool-card" hover-class="is-press" :hover-stay-time="80" @click="openSymptom">
+                  <view class="tool-head">
+                    <view class="tool-ico is-teal"><YbIcon name="stethoscope" :size="32" /></view>
+                    <text class="tool-badge">25号文</text>
+                  </view>
+                  <text class="tool-title">{{ t('kg.title') }}</text>
+                  <text class="tool-sub">{{ t('kg.subtitle') }}</text>
+                </view>
+
+                <view class="tool-card" hover-class="is-press" :hover-stay-time="80" @click="browseCatalog">
+                  <view class="tool-head">
+                    <view class="tool-ico is-blue"><YbIcon name="grid" :size="32" /></view>
+                  </view>
+                  <text class="tool-title">{{ t('home.browse') }}</text>
+                  <text class="tool-sub">{{ liveCount ? `${liveCount} 项在用` : '全量目录' }}</text>
+                </view>
+
+                <view class="tool-card" hover-class="is-press" :hover-stay-time="80" @click="openPharmacopoeia">
+                  <view class="tool-head">
+                    <view class="tool-ico is-emerald"><YbIcon name="book" :size="32" /></view>
+                  </view>
+                  <text class="tool-title">{{ localeClass.includes('en') ? 'Pharmacopoeia' : '中国药典' }}</text>
+                  <text class="tool-sub">2025年版四部</text>
+                </view>
+
+                <view class="tool-card" hover-class="is-press" :hover-stay-time="80" @click="openGraph">
+                  <view class="tool-head">
+                    <view class="tool-ico is-indigo"><YbIcon name="network" :size="32" /></view>
+                  </view>
+                  <text class="tool-title">{{ t('home.graph') }}</text>
+                  <text class="tool-sub">项目·药品·耗材</text>
+                </view>
+
+                <view class="tool-card" hover-class="is-press" :hover-stay-time="80" @click="openRef">
+                  <view class="tool-head">
+                    <view class="tool-ico is-amber"><YbIcon name="layers" :size="32" /></view>
+                  </view>
+                  <text class="tool-title">{{ t('ref.nav') }}</text>
+                  <text class="tool-sub">{{ t('ref.eyebrow') }}</text>
+                </view>
+
+                <view class="tool-card" hover-class="is-press" :hover-stay-time="80" @click="openRelations">
+                  <view class="tool-head">
+                    <view class="tool-ico is-violet"><YbIcon name="link" :size="32" /></view>
+                  </view>
+                  <text class="tool-title">{{ t('nav.relations') }}</text>
+                  <text class="tool-sub">按关联类型查找</text>
+                </view>
+              </view>
+            </scroll-view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 目录统计摘要（静谧单行） -->
+      <view v-if="heroMeta && !loading" class="catalog-footnote">
+        <text>{{ heroMeta }}</text>
+      </view>
+    </view>
+    <SiteFoot v-if="onHome" />
+
+    <!-- 搜索工作台主区域 -->
     <view v-if="!onHome">
       <view class="search-layout">
         <view class="search-main-column">
-      <ContentNotice />
-      <view v-if="warnings.length && !error" class="home-notice">{{ t('audit.partialCatalog') }}<button class="yb-btn is-ghost" :disabled="catalogBusy" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button></view>
-      <view v-if="scope === 'all' || scope === 'service'" class="quick-level-bar">
-        <text class="quick-level-label">{{ t('home.priceHint', { level: levelLabel(hospitalLevel) }) }}</text>
-        <view class="quick-level-pills">
-          <view
-            v-for="lv in levels"
-            :key="lv"
-            class="quick-level-pill"
-            :class="{ 'is-on': hospitalLevel === lv }"
-            hover-class="is-press"
-            :hover-stay-time="80"
-            @click="switchLevel(lv)"
-          >{{ levelLabel(lv) }}</view>
-        </view>
-      </view>
-      <view v-if="scope !== 'all' && scope !== 'spec'" class="filter-toolbar">
-        <text class="filter-summary">{{ filterSummary }}</text>
-        <button class="filter-trigger" :class="{ 'is-on': filterCount }" hover-class="is-press" @click="openFilters">
-          {{ t('search.filters') }}<text v-if="filterCount" class="filter-count">{{ filterCount }}</text><text class="filter-arrow">⌄</text>
-        </button>
-      </view>
-      <LoadingBar v-if="specActive && nhcPending" :label="t('guide.loading')" />
-      <view v-if="specActive && nhcFailed" class="home-notice spec-search-error">{{ t('home.searchFail') }}<button class="yb-btn is-ghost" @click="nhcHits.length ? loadMoreNhc() : refreshNhc(committed)">{{ t('audit.retry') }}</button></view>
-      <view v-if="(loading || remotePending) && !specActive && !remoteRows.length && !labelHits.length && !pageRows.length">
-        <LoadingBar v-if="loading" :percent="catalogBar" :label="t('home.loadingCatalog')" />
-        <view class="yb-skel-list">
-          <view v-for="n in 4" :key="n" class="yb-skel-card">
-            <view class="yb-skel-line is-title" />
-            <view class="yb-skel-line is-meta" />
-            <view class="yb-skel-line is-price" />
+          <ContentNotice />
+          <view v-if="warnings.length && !error" class="home-notice">
+            <text class="notice-text">{{ t('audit.partialCatalog') }}</text>
+            <button class="yb-btn is-ghost notice-btn" :disabled="catalogBusy" @click="ensureCatalog(true)">{{ t('audit.retry') }}</button>
+          </view>
+          <view v-if="scope === 'all' || scope === 'service'" class="quick-level-bar">
+            <text class="quick-level-label">{{ t('home.priceHint', { level: levelLabel(hospitalLevel) }) }}</text>
+            <view class="quick-level-pills">
+              <view
+                v-for="lv in levels"
+                :key="lv"
+                class="quick-level-pill"
+                :class="{ 'is-on': hospitalLevel === lv }"
+                hover-class="is-press"
+                :hover-stay-time="80"
+                @click="switchLevel(lv)"
+              >{{ levelLabel(lv) }}</view>
+            </view>
+          </view>
+          <view v-if="scope !== 'all' && scope !== 'spec'" class="filter-toolbar">
+            <text class="filter-summary">{{ filterSummary }}</text>
+            <button class="filter-trigger" :class="{ 'is-on': filterCount }" hover-class="is-press" @click="openFilters">
+              <YbIcon name="filter" :size="26" />
+              <text>{{ t('search.filters') }}</text>
+              <text v-if="filterCount" class="filter-count">{{ filterCount }}</text>
+              <YbIcon name="chevron-down" :size="22" />
+            </button>
+          </view>
+          <LoadingBar v-if="specActive && nhcPending" :label="t('guide.loading')" />
+          <view v-if="specActive && nhcFailed" class="home-notice spec-search-error">
+            <text class="notice-text">{{ t('home.searchFail') }}</text>
+            <button class="yb-btn is-ghost notice-btn" @click="nhcHits.length ? loadMoreNhc() : refreshNhc(committed)">{{ t('audit.retry') }}</button>
+          </view>
+          <view v-if="(loading || remotePending) && !specActive && !remoteRows.length && !labelHits.length && !pageRows.length">
+            <LoadingBar v-if="loading" :percent="catalogBar" :label="t('home.loadingCatalog')" />
+            <view class="yb-skel-list">
+              <view v-for="n in 4" :key="n" class="yb-skel-card">
+                <view class="yb-skel-line is-title" />
+                <view class="yb-skel-line is-meta" />
+                <view class="yb-skel-line is-price" />
+              </view>
+            </view>
+          </view>
+          <view v-else-if="(error || remoteError) && !specActive && !remoteRows.length && !labelHits.length" class="muted pad">
+            {{ error || remoteError }}
+            <button class="yb-btn is-ghost retry-pad-btn" @click="retrySearch">{{ t('audit.retry') }}</button>
+          </view>
+          <view v-else-if="specActive ? (!specRows.length && !nhcPending && !nhcFailed) : (pageRows.length === 0 && !nhcHits.length && !nhcPending && !labelHits.length && !labelPending && !labelFailed)" class="muted pad">
+            {{ specActive ? (committed ? t('spec.searchEmpty') : t('spec.search')) : committed ? t('home.notFound', { query: committed }) : t('common.none') }}
+            <button v-if="!specActive && filterCount" class="yb-btn is-ghost retry-pad-btn" @click="openFilters">{{ t('audit.adjustFilters') }}</button>
+          </view>
+          <view v-else>
+            <view v-if="specActive" class="result-summary yb-in">{{ t('search.specCount', { count: nhcTotal }) }}</view>
+            <view v-else-if="pageRows.length || labelHits.length" class="result-summary yb-in">{{ t('search.resultCount', { count: (remoteActive ? remoteTotal : hits.length) + (labelsAllowed ? labelTotal : 0), services: serviceCount, drugs: drugCount + (labelsAllowed ? labelTotal : 0), consumables: consumableCount }) }}</view>
+            <view v-if="specActive" class="muted spec-note">{{ t('spec.note') }}</view>
+            <view class="result-list" :class="{ 'is-fresh': listFresh }">
+              <view v-for="item in listRows" :key="item.id" class="result-row" :class="{ 'is-selected': selectedItem?.id === item.id }">
+                <ResultCard
+                  :item="item"
+                  :level="hospitalLevel"
+                  :query="committed"
+                  :hops="hopsOf(item)"
+                  :pharmacopoeia="pharmaByName[item.name] || NO_PHARMA"
+                  @open="openCard(item)"
+                  @warm="prefetchDetail(item)"
+                  @jump="jumpTo"
+                />
+              </view>
+              <view v-for="product in labelHits" :key="'label-'+product.id" class="result-row label-result-row" @click="openLabelProduct(product.id)">
+                <DrugLabelCard :product="product" />
+              </view>
+            </view>
+            <LoadingBar v-if="labelPending" :label="t('label.loading')" />
+            <view v-if="labelsAllowed && labelFailed" class="home-notice label-search-error">
+              <text class="notice-text">{{ t('label.failed') }}</text>
+              <button class="yb-btn is-ghost notice-btn" @click="labelSearch.retry">{{ t('audit.retry') }}</button>
+            </view>
+            <button v-if="listHasMore" class="yb-btn is-ghost more-btn" :disabled="labelPending || (specActive && nhcPending)" hover-class="is-press" :hover-stay-time="80" @click="loadMore">{{ t('home.loadMore') }}</button>
+          </view>
+
+          <view v-if="nhcHits.length && !specActive" class="surface">
+            <view class="section-label">
+              <YbIcon name="file-text" :size="28" />
+              <text>{{ t('spec.title') }} · {{ nhcTotal }}</text>
+            </view>
+            <view class="muted spec-sub-note">{{ t('spec.note') }}</view>
+            <view v-for="row in nhcHits" :key="row.code" class="guide-row is-tap" :class="{ 'is-fresh': specFresh }" hover-class="is-press" :hover-stay-time="80" @click="openSpec(row.code)">
+              <view class="dt">{{ row.name }}</view>
+              <view class="dd">{{ row.code }} · {{ t('spec.pageLabel', { page: row.page }) }}</view>
+              <view class="guide-row-arrow"><YbIcon name="chevron-right" :size="26" /></view>
+            </view>
+            <view v-if="nhcHits.length < nhcTotal" class="yb-btn is-ghost more-btn" hover-class="is-press" :hover-stay-time="80" @click="loadMoreNhc">{{ t('home.loadMore') }}</view>
           </view>
         </view>
-      </view>
-      <view v-else-if="(error || remoteError) && !specActive && !remoteRows.length && !labelHits.length" class="muted pad">{{ error || remoteError }}<button class="yb-btn is-ghost" @click="retrySearch">{{ t('audit.retry') }}</button></view>
-      <view v-else-if="specActive ? (!specRows.length && !nhcPending && !nhcFailed) : (pageRows.length === 0 && !nhcHits.length && !nhcPending && !labelHits.length && !labelPending && !labelFailed)" class="muted pad">{{ specActive ? (committed ? t('spec.searchEmpty') : t('spec.search')) : committed ? t('home.notFound', { query: committed }) : t('common.none') }}<button v-if="!specActive && filterCount" class="yb-btn is-ghost" @click="openFilters">{{ t('audit.adjustFilters') }}</button></view>
-      <view v-else>
-        <view v-if="specActive" class="result-summary yb-in">{{ t('search.specCount', { count: nhcTotal }) }}</view>
-        <view v-else-if="pageRows.length || labelHits.length" class="result-summary yb-in">{{ t('search.resultCount', { count: (remoteActive ? remoteTotal : hits.length) + (labelsAllowed ? labelTotal : 0), services: serviceCount, drugs: drugCount + (labelsAllowed ? labelTotal : 0), consumables: consumableCount }) }}</view>
-        <!-- 规范那一句「不作为价格、报销依据」整档说一次就够，不必每张卡重复 -->
-        <view v-if="specActive" class="muted spec-note">{{ t('spec.note') }}</view>
-        <view class="result-list" :class="{ 'is-fresh': listFresh }">
-          <view v-for="item in listRows" :key="item.id" class="result-row" :class="{ 'is-selected': selectedItem?.id === item.id }">
-            <ResultCard
-              :item="item"
-              :level="hospitalLevel"
-              :query="committed"
-              :hops="hopsOf(item)"
-              :pharmacopoeia="pharmaByName[item.name] || NO_PHARMA"
-              @open="openCard(item)"
-              @warm="prefetchDetail(item)"
-              @jump="jumpTo"
-            />
-          </view>
-          <view v-for="product in labelHits" :key="'label-'+product.id" class="result-row label-result-row" @click="openLabelProduct(product.id)"><DrugLabelCard :product="product" /></view>
-        </view>
-        <LoadingBar v-if="labelPending" :label="t('label.loading')" />
-        <view v-if="labelsAllowed && labelFailed" class="home-notice label-search-error">{{ t('label.failed') }}<button class="yb-btn is-ghost" @click="labelSearch.retry">{{ t('audit.retry') }}</button></view>
-        <button v-if="listHasMore" class="yb-btn is-ghost" :disabled="labelPending || (specActive && nhcPending)" hover-class="is-press" :hover-stay-time="80" @click="loadMore">{{ t('home.loadMore') }}</button>
-      </view>
-      <!-- 规范档自己就是那个列表，这段独立小节只在别的档里兜底，免得同一批规范出现两遍 -->
-      <view v-if="nhcHits.length && !specActive" class="surface">
-        <view class="section-label">{{ t('spec.title') }} · {{ nhcTotal }}</view>
-        <view class="muted">{{ t('spec.note') }}</view>
-        <view v-for="row in nhcHits" :key="row.code" class="guide-row is-tap" :class="{ 'is-fresh': specFresh }" hover-class="is-press" :hover-stay-time="80" @click="openSpec(row.code)">
-          <view class="dt">{{ row.name }}</view>
-          <view class="dd">{{ row.code }} · {{ t('spec.pageLabel', { page: row.page }) }}</view>
-          <text class="guide-row-arrow">›</text>
-        </view>
-        <view v-if="nhcHits.length < nhcTotal" class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="loadMoreNhc">{{ t('home.loadMore') }}</view>
-        </view>
-      </view>
-      <view class="search-side-column">
+
+        <view class="search-side-column">
           <view class="wide-search-panel">
             <text class="wide-search-kicker">{{ t('search.filters') }}</text>
             <text class="wide-search-scope">{{ t(scopeKeys[scope]) }}</text>
             <button v-if="scope !== 'all' && scope !== 'spec'" class="filter-trigger wide-filter-trigger" :class="{ 'is-on': filterCount }" hover-class="is-press" @click="openFilters">
-              {{ t('search.filters') }}<text v-if="filterCount" class="filter-count">{{ filterCount }}</text><text class="filter-arrow">⌄</text>
+              <YbIcon name="filter" :size="26" />
+              <text>{{ t('search.filters') }}</text>
+              <text v-if="filterCount" class="filter-count">{{ filterCount }}</text>
+              <YbIcon name="chevron-down" :size="22" />
             </button>
             <text v-else class="wide-search-note">{{ scope === 'spec' ? t('spec.note') : t('home.priceHint', { level: levelLabel(hospitalLevel) }) }}</text>
           </view>
@@ -1205,7 +1338,9 @@ onShareTimeline(() => ({
                 <text class="wide-preview-kicker">{{ t('detail.catalog') }}</text>
                 <view class="wide-preview-title">{{ ctSoft(selectedItem.name) }}</view>
               </view>
-              <button class="wide-preview-close" aria-label="Close preview" hover-class="is-press" @click="clearSelected">×</button>
+              <button class="wide-preview-close" aria-label="Close preview" hover-class="is-press" @click="clearSelected">
+                <YbIcon name="close" :size="26" />
+              </button>
             </view>
             <view class="wide-preview-meta">
               <text>{{ selectedItem.code || t('result.noCode') }}</text>
@@ -1232,14 +1367,15 @@ onShareTimeline(() => ({
             <button class="yb-btn wide-preview-action" hover-class="is-press" @click="openSelectedDetail">{{ t('graph.open') }}</button>
           </view>
           <view v-else-if="wideViewport" class="wide-preview-empty">
-            <view class="wide-preview-empty-mark">＋</view>
+            <view class="wide-preview-empty-mark"><YbIcon name="search" :size="28" /></view>
             <view class="wide-preview-empty-title">{{ t('common.none') }}</view>
             <view class="wide-preview-empty-note">{{ localeClass.includes('en') ? 'Select a result to preview its details here.' : '点击左侧结果，在这里展开查看详情。' }}</view>
           </view>
         </view>
       </view>
-      </view>
+    </view>
 
+    <!-- 底部筛选抽屉 -->
     <view v-if="filterOpen" class="filter-layer">
       <view class="filter-backdrop" @click="closeFilters" @touchmove.stop.prevent />
       <view class="filter-sheet" role="dialog" aria-modal="true" :aria-label="t('search.filters')" @touchmove.stop>
@@ -1286,221 +1422,421 @@ onShareTimeline(() => ({
       </view>
     </view>
 
-    <view v-if="showTop && !onHome" class="fab-top" hover-class="is-press" :hover-stay-time="80" @click="scrollToTop">↑</view>
+    <!-- 回到顶部 FAB -->
+    <view v-if="showTop && !onHome" class="fab-top" hover-class="is-press" :hover-stay-time="80" @click="scrollToTop">
+      <YbIcon name="arrow-up" :size="34" />
+    </view>
   </view>
 </template>
 
 <style lang="scss" scoped>
-/* 现代渐变质感品牌头图 */
-.hero-banner {
-  position: relative;
-  overflow: hidden;
-  padding: 36rpx 32rpx 64rpx;
-  margin-bottom: 0;
-  border-radius: 36rpx;
-  background: var(--yb-hero-gradient);
-  box-shadow: var(--yb-hero-shadow);
-  color: #ffffff;
-}
-.hero-orb {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.hero-orb-1 {
-  top: -70rpx;
-  right: -40rpx;
-  width: 240rpx;
-  height: 240rpx;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 70%);
-}
-.hero-orb-2 {
-  bottom: -90rpx;
-  left: -30rpx;
-  width: 220rpx;
-  height: 220rpx;
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.34) 0%, rgba(56, 189, 248, 0) 70%);
-}
-.hero-banner-top {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 24rpx;
-}
-.hero-banner .hero-logo {
-  width: 96rpx;
-  height: 96rpx;
-  padding: 8rpx;
-  box-sizing: border-box;
-  border-radius: 28rpx;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 10rpx 24rpx rgba(15, 23, 42, 0.2);
-}
-.hero-banner .hero-kicker {
-  color: rgba(224, 242, 254, 0.92);
-  font-size: 22rpx;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-}
-.hero-banner .hero-title {
-  margin-top: 6rpx;
-  color: #ffffff;
-  font-size: 38rpx;
-  font-weight: 750;
-  line-height: 1.28;
-}
-.hero-banner-foot {
-  position: relative;
-  z-index: 1;
+/* 首页顶部：极简品牌锁 + 紧凑医院等级切换，直接呼吸在浅蓝柔光画布上 */
+.home-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 14rpx;
-  margin-top: 26rpx;
+  gap: 16rpx;
+  padding: 6rpx 2rpx 22rpx;
 }
-.hero-ver-pill {
-  display: inline-flex;
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  min-width: 0;
+  flex: 1;
+}
+
+.brand-logo {
+  width: 72rpx;
+  height: 72rpx;
+  flex: none;
+  padding: 6rpx;
+  box-sizing: border-box;
+  border-radius: 22rpx;
+  background: var(--yb-glass-strong);
+  border: 1rpx solid var(--yb-border);
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.06);
+}
+
+.brand-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.brand-title {
+  display: block;
+  color: var(--yb-text);
+  font-size: 35rpx;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brand-sub-row {
+  display: flex;
   align-items: center;
   gap: 10rpx;
-  padding: 8rpx 18rpx;
+  margin-top: 8rpx;
+  min-width: 0;
+}
+
+.brand-ver {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  flex: none;
+  padding: 2rpx 12rpx;
   border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1rpx solid rgba(255, 255, 255, 0.26);
-  color: #ffffff;
-  font-size: 21rpx;
-  font-weight: 600;
+  background: var(--yb-teal-soft);
+  color: var(--yb-now-strong);
+  font-size: 19rpx;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
-.hero-ver-dot {
-  width: 12rpx;
-  height: 12rpx;
+
+.brand-ver-dot {
+  width: 9rpx;
+  height: 9rpx;
   border-radius: 50%;
-  background: #4ade80;
-  box-shadow: 0 0 10rpx rgba(74, 222, 128, 0.9);
+  background: var(--yb-now);
 }
-.hero-lv-pills {
+
+.brand-kicker {
+  min-width: 0;
+  flex: 1;
+  color: var(--yb-text-3);
+  font-size: 21rpx;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10rpx;
+  flex: none;
+}
+
+.mini-lv-switch {
   display: inline-flex;
   padding: 4rpx;
   border-radius: 999rpx;
-  background: rgba(15, 23, 42, 0.22);
-  border: 1rpx solid rgba(255, 255, 255, 0.18);
+  background: var(--yb-glass);
+  border: 1rpx solid var(--yb-border);
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.03);
 }
-.hero-lv-pill {
-  padding: 6rpx 16rpx;
+
+.mini-lv-opt {
+  padding: 6rpx 14rpx;
   border-radius: 999rpx;
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--yb-text-3);
   font-size: 21rpx;
   font-weight: 600;
-  transition: background 0.18s ease, color 0.18s ease;
+  line-height: 1.3;
+  transition: background 0.16s ease, color 0.16s ease;
 }
-.hero-lv-pill.is-on {
-  background: #ffffff;
-  color: #1d4ed8;
-  font-weight: 700;
-  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.18);
-}
-.search-box.is-overlap {
-  position: relative;
-  z-index: 3;
-  margin-top: -42rpx;
-  margin-left: 12rpx;
-  margin-right: 12rpx;
-}
-.login-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
-  margin: 16rpx 0 0;
-  padding: 18rpx 24rpx;
-  border-radius: 24rpx;
-  background: var(--yb-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1rpx solid var(--yb-chip-on-border);
-  box-shadow: var(--yb-card-shadow);
-}
-.login-strip-text {
-  flex: 1;
-  min-width: 0;
-  color: var(--yb-text-2);
-  font-size: 25rpx;
-  font-weight: 600;
-}
-.login-strip-btn {
-  flex: none;
-  padding: 10rpx 24rpx;
-  border-radius: 999rpx;
-  background: var(--yb-hero-gradient);
+
+.mini-lv-opt.is-on {
+  background: var(--yb-primary);
   color: #ffffff;
-  font-size: 24rpx;
   font-weight: 700;
 }
 
-/* 首页双列 Bento 功能宫格 */
-.bento-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16rpx;
-  margin-top: 20rpx;
-}
-.bento-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-  padding: 24rpx 22rpx;
-  border-radius: 28rpx;
-  background: var(--yb-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1rpx solid var(--yb-border);
-  box-shadow: var(--yb-card-shadow);
-  transition: transform 0.14s ease, border-color 0.18s ease;
-}
-.bento-card.is-press { transform: scale(0.97); }
-.bento-head {
-  display: flex;
+.header-login-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8rpx;
-  margin-bottom: 4rpx;
+  gap: 6rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--yb-primary-soft);
+  border: 1rpx solid var(--yb-chip-on-border);
+  color: var(--yb-primary);
+  font-size: 21rpx;
+  font-weight: 650;
 }
-.bento-icon {
+
+/* 首页搜索框强调视觉焦点 */
+.search-box.is-hero {
+  min-height: 108rpx;
+  padding: 10rpx 12rpx 10rpx 30rpx;
+}
+
+.search-submit {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: 18rpx;
-  font-size: 28rpx;
-  font-weight: 700;
+  box-sizing: border-box;
+  flex: none;
+  min-height: 76rpx;
+  margin: 0;
+  padding: 0 28rpx;
+  border-radius: 999rpx;
+  background: var(--yb-primary);
+  color: #ffffff;
+  font-size: 26rpx;
+  font-weight: 650;
+  line-height: 1;
+  box-shadow: 0 6rpx 16rpx rgba(37, 99, 235, 0.24);
 }
-.bento-icon.is-cyan { background: linear-gradient(135deg, #06b6d4, #2563eb); color: #ffffff; }
-.bento-icon.is-blue { background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: #ffffff; }
-.bento-icon.is-indigo { background: linear-gradient(135deg, #6366f1, #4f46e5); color: #ffffff; }
-.bento-icon.is-teal { background: linear-gradient(135deg, #10b981, #0f766e); color: #ffffff; }
-.bento-icon.is-amber { background: linear-gradient(135deg, #f59e0b, #d97706); color: #ffffff; }
-.bento-icon.is-violet { background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: #ffffff; }
-.bento-tag {
-  padding: 4rpx 12rpx;
+
+.search-submit::after {
+  border: 0;
+}
+
+.search-input.is-tibetan {
+  font-family: 'QhybTibetan', 'Microsoft Himalaya', serif;
+  font-size: 30rpx;
+}
+
+.lang-bo .search-submit {
+  min-height: 82rpx;
+  line-height: 1.6;
+}
+
+/* 首页：轻量分类直达药丸 */
+.quick-scopes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12rpx;
+  margin-top: 20rpx;
+}
+
+.quick-scope-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  min-height: 68rpx;
+  padding: 8rpx 10rpx;
+  border-radius: 20rpx;
+  background: var(--yb-glass);
+  border: 1rpx solid var(--yb-border);
+  box-shadow: 0 2rpx 10rpx rgba(15, 23, 42, 0.03);
+  color: var(--yb-text-2);
+  font-size: 23rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform 0.14s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.quick-scope-pill.is-press {
+  transform: scale(0.96);
+  color: var(--yb-primary);
+  border-color: var(--yb-chip-on-border);
+}
+
+.lang-bo .quick-scopes,
+.lang-en .quick-scopes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lang-bo .quick-scope-pill {
+  min-height: 76rpx;
+  white-space: normal;
+}
+
+/* 首页区块间距 */
+.home-body {
+  margin-top: 24rpx;
+}
+
+.home-section {
+  margin-top: 28rpx;
+}
+
+.home-section:first-child {
+  margin-top: 6rpx;
+}
+
+.block-title-with-ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  color: var(--yb-text-3);
+}
+
+.hot-chip {
+  padding: 10rpx 22rpx;
+}
+
+.notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice-btn {
+  flex: none;
+  min-height: 60rpx;
+  padding: 0 22rpx;
+  font-size: 23rpx;
+}
+
+/* 工具入口：单排横滑清雅玻璃卡片条 */
+.tools-section {
+  margin-top: 38rpx;
+}
+
+.tools-scroll {
+  width: calc(100% + 56rpx);
+  margin: 16rpx -28rpx 0;
+  white-space: nowrap;
+}
+
+.tools-track {
+  display: inline-flex;
+  gap: 16rpx;
+  padding: 6rpx 28rpx 16rpx;
+}
+
+.tool-card {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  width: 228rpx;
+  height: 214rpx;
+  padding: 20rpx 20rpx 18rpx;
+  border-radius: 26rpx;
+  background: var(--yb-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1rpx solid var(--yb-border);
+  box-shadow: var(--yb-card-shadow);
+  white-space: normal;
+  vertical-align: top;
+  transition: transform 0.14s ease, border-color 0.18s ease;
+}
+
+.tool-card.is-press {
+  transform: scale(0.96);
+}
+
+.tool-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8rpx;
+  margin-bottom: 14rpx;
+}
+
+.tool-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 18rpx;
+}
+
+.tool-ico.is-teal { background: var(--yb-teal-soft); color: var(--yb-teal); }
+.tool-ico.is-blue { background: var(--yb-primary-soft); color: var(--yb-primary); }
+.tool-ico.is-emerald { background: var(--yb-pay-a-bg); color: var(--yb-pay-a-fg); }
+.tool-ico.is-indigo { background: var(--yb-indigo-soft); color: var(--yb-indigo); }
+.tool-ico.is-amber { background: var(--yb-amber-soft); color: var(--yb-amber); }
+.tool-ico.is-violet { background: var(--yb-violet-soft); color: var(--yb-violet); }
+
+.tool-badge {
+  padding: 3rpx 10rpx;
   border-radius: 999rpx;
   background: var(--yb-primary-soft);
   color: var(--yb-primary);
-  font-size: 19rpx;
+  font-size: 18rpx;
   font-weight: 700;
 }
-.bento-title {
+
+.tool-title {
+  display: block;
   color: var(--yb-text);
-  font-size: 28rpx;
+  font-size: 26rpx;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.3;
 }
-.bento-sub {
+
+.tool-sub {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 4rpx;
   color: var(--yb-text-3);
-  font-size: 21rpx;
-  line-height: 1.4;
+  font-size: 20rpx;
+  line-height: 1.38;
 }
+
+@media (min-width: 820px) {
+  .tools-scroll {
+    width: 100%;
+    margin: 14px 0 0;
+  }
+  .tools-track {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 0;
+  }
+  .tool-card {
+    width: 100%;
+    min-height: 108px;
+  }
+}
+
+.catalog-footnote {
+  margin-top: 28rpx;
+  padding: 0 8rpx;
+  color: var(--yb-text-4);
+  font-size: 22rpx;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* 搜索工作台：5 栏分段条 */
+.scope-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6rpx;
+  padding: 6rpx;
+  margin: 18rpx 0;
+  border-radius: 22rpx;
+  background: var(--yb-level-track);
+}
+
+.scope-tab {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 70rpx;
+  padding: 10rpx 8rpx;
+  box-sizing: border-box;
+  border-radius: 16rpx;
+  font-size: 25rpx;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--yb-text-2);
+  white-space: nowrap;
+  overflow-wrap: normal;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.scope-tab.is-on {
+  color: var(--yb-primary);
+  background: var(--yb-surface);
+  font-weight: 700;
+  box-shadow: 0 3rpx 10rpx rgba(15, 23, 42, 0.08);
+}
+
+.lang-bo .scope-tab { flex: 1 0 28%; white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
+.lang-en .scope-tabs { flex-wrap: wrap; }
+.lang-en .scope-tab { flex: 1 0 auto; font-size: 24rpx; white-space: nowrap; }
 
 /* 搜索页快捷医院等级切换条 */
 .quick-level-bar {
@@ -1508,14 +1844,17 @@ onShareTimeline(() => ({
   align-items: center;
   justify-content: space-between;
   gap: 14rpx;
-  margin: 16rpx 0 4rpx;
+  margin: 10rpx 0 8rpx;
+  padding: 0 4rpx;
 }
+
 .quick-level-label {
   flex: 1;
   min-width: 0;
   color: var(--yb-text-3);
   font-size: 23rpx;
 }
+
 .quick-level-pills {
   display: inline-flex;
   flex: none;
@@ -1523,106 +1862,75 @@ onShareTimeline(() => ({
   border-radius: 999rpx;
   background: var(--yb-level-track);
 }
+
 .quick-level-pill {
-  padding: 8rpx 16rpx;
+  padding: 7rpx 16rpx;
   border-radius: 999rpx;
   color: var(--yb-text-2);
   font-size: 22rpx;
   font-weight: 600;
   transition: background 0.16s ease, color 0.16s ease;
 }
+
 .quick-level-pill.is-on {
   background: var(--yb-surface);
   color: var(--yb-primary);
   font-weight: 700;
-  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.1);
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.08);
 }
 
-.scope-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8rpx;
-  padding: 8rpx;
-  margin: 20rpx 0;
-  border-radius: 24rpx;
-  background: var(--yb-level-track);
-}
-.scope-tab {
-  display: flex;
-  flex: 1 0 auto;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  min-height: 44px;
-  padding: 18rpx 8rpx;
-  box-sizing: border-box;
-  border-radius: 18rpx;
-  font-size: 27rpx;
-  line-height: 1.5;
-  text-align: center;
-  color: var(--yb-text-2);
-  white-space: nowrap;
-  overflow-wrap: normal;
-}
-.scope-tab.is-on {
-  color: var(--yb-primary);
-  background: var(--yb-surface);
-  font-weight: 700;
-  box-shadow: 0 2rpx 8rpx rgba(26, 29, 38, 0.08);
-}
-/* 藏文允许自然换行；英文按单词分配宽度，放大文字时整颗按钮换行。 */
-.lang-bo .scope-tab { flex: 1 0 28%; white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
-.lang-en .scope-tabs { flex-wrap: wrap; }
-.lang-en .scope-tab { flex: 1 0 auto; font-size: 25rpx; white-space: nowrap; overflow-wrap: normal; }
-/* 首页三个去处：和上面的搜索历史胶囊分开，各自整行可点，长标题也能放下。
-   参考资料那行多一句适用范围，所以三行高度不齐是故意的。 */
-.entry-row { display: flex; flex-direction: column; gap: 12rpx; margin-top: 20rpx; }
-.entry {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-  min-height: 96rpx;
-  padding: 20rpx 28rpx;
-  box-sizing: border-box;
-  border: 1rpx solid var(--yb-chip-border);
-  border-radius: 24rpx;
-  background: var(--yb-surface);
-  transition: transform 0.14s ease;
-}
-.entry.is-press { transform: scale(0.98); }
-.entry-title { flex: 1; min-width: 0; color: var(--yb-text); font-size: 28rpx; font-weight: 650; line-height: 1.5; }
-.entry-sub { flex: none; max-width: 46%; color: var(--yb-text-3); font-size: 22rpx; line-height: 1.4; text-align: right; }
-.entry-arrow { flex: none; color: var(--yb-text-3); font-size: 36rpx; line-height: 1; }
-.lang-bo .entry { min-height: 112rpx; }
-.lang-bo .entry-title { line-height: 1.75; }
-.lang-en .entry-sub { max-width: 58%; }
+/* 筛选工具栏与底部抽屉 */
 .filter-toolbar {
   display: flex;
   align-items: center;
-  gap: 20rpx;
-  margin: 20rpx 0;
+  gap: 16rpx;
+  margin: 14rpx 0;
 }
-.filter-summary { flex: 1; min-width: 0; font-size: 24rpx; color: var(--yb-text-3); overflow-wrap: anywhere; }
+
+.filter-summary {
+  flex: 1;
+  min-width: 0;
+  font-size: 23rpx;
+  color: var(--yb-text-3);
+  overflow-wrap: anywhere;
+}
+
 .filter-trigger {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10rpx;
+  gap: 8rpx;
   flex-shrink: 0;
-  min-height: 44px;
+  min-height: 70rpx;
   margin: 0;
-  padding: 16rpx 24rpx;
-  border-radius: 18rpx;
-  font-size: 26rpx;
-  line-height: 1.5;
-  color: var(--yb-text);
-  background: var(--yb-surface);
+  padding: 0 22rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--yb-text-2);
+  background: var(--yb-glass-strong);
   border: 1rpx solid var(--yb-border);
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.03);
 }
-.filter-trigger.is-on { color: var(--yb-primary); border-color: var(--yb-chip-on-border); }
-.filter-count { font-weight: 700; }
-.filter-arrow { margin-left: 4rpx; }
+
+.filter-trigger.is-on {
+  color: var(--yb-primary);
+  background: var(--yb-primary-soft);
+  border-color: var(--yb-chip-on-border);
+}
+
+.filter-count {
+  padding: 0 10rpx;
+  border-radius: 999rpx;
+  background: var(--yb-primary);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
 .filter-layer { position: fixed; inset: 0; z-index: 1000; }
-.filter-backdrop { position: absolute; inset: 0; background: rgba(13, 23, 42, 0.42); }
+.filter-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(4px); }
+
 .filter-sheet {
   position: absolute;
   bottom: 0;
@@ -1630,23 +1938,34 @@ onShareTimeline(() => ({
   right: 0;
   display: flex;
   flex-direction: column;
-  height: 80vh;
+  height: 78vh;
   max-height: 640px;
   max-width: 750px;
   margin: 0 auto;
-  border-radius: 32rpx 32rpx 0 0;
+  border-radius: 36rpx 36rpx 0 0;
   background: var(--yb-surface);
   color: var(--yb-text);
+  box-shadow: 0 -16rpx 48rpx rgba(15, 23, 42, 0.16);
   overflow: hidden;
 }
-.filter-sheet-head { display: flex; flex-shrink: 0; align-items: center; gap: 20rpx; padding: 20rpx 32rpx; border-bottom: 1rpx solid var(--yb-border); }
-.filter-sheet-title { flex: 1; min-width: 0; font-size: 32rpx; font-weight: 700; overflow-wrap: anywhere; }
-.filter-close { display: flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 44px; min-height: 44px; margin: 0; padding: 8rpx; background: transparent; color: var(--yb-text-2); font-size: 26rpx; line-height: 1.5; }
+
+.filter-sheet-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 20rpx;
+  padding: 24rpx 32rpx 18rpx;
+  border-bottom: 1rpx solid var(--yb-border);
+}
+
+.filter-sheet-title { flex: 1; min-width: 0; font-size: 30rpx; font-weight: 720; overflow-wrap: anywhere; }
+.filter-close { display: flex; align-items: center; justify-content: center; flex-shrink: 0; min-height: 64rpx; margin: 0; padding: 0 12rpx; background: transparent; color: var(--yb-text-3); font-size: 26rpx; }
 .filter-options { flex: 1; height: 0; min-height: 0; }
-.filter-section { padding: 28rpx 32rpx 12rpx; }
-.filter-section:last-child { padding-bottom: 32rpx; }
-.filter-section-title { margin-bottom: 18rpx; color: var(--yb-text-2); font-size: 26rpx; font-weight: 600; }
-.filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16rpx; }
+.filter-section { padding: 24rpx 32rpx 10rpx; }
+.filter-section:last-child { padding-bottom: 28rpx; }
+.filter-section-title { margin-bottom: 16rpx; color: var(--yb-text-3); font-size: 24rpx; font-weight: 650; }
+.filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14rpx; }
+
 .filter-option {
   display: flex;
   align-items: center;
@@ -1654,86 +1973,114 @@ onShareTimeline(() => ({
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 76rpx;
   margin: 0;
-  padding: 18rpx 16rpx;
-  border: 2rpx solid transparent;
-  border-radius: 16rpx;
+  padding: 14rpx 16rpx;
+  border: 1.5rpx solid transparent;
+  border-radius: 18rpx;
   background: var(--yb-bg);
   color: var(--yb-text-2);
-  font-size: 26rpx;
-  line-height: 1.5;
+  font-size: 25rpx;
+  line-height: 1.45;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.filter-option.is-on { border-color: var(--yb-primary); color: var(--yb-primary); background: var(--yb-primary-soft); font-weight: 600; }
+
+.filter-option.is-on {
+  border-color: var(--yb-primary);
+  color: var(--yb-primary);
+  background: var(--yb-primary-soft);
+  font-weight: 650;
+}
+
 .filter-sheet-actions {
   display: flex;
   flex-shrink: 0;
-  gap: 20rpx;
-  padding: 24rpx 32rpx;
-  padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
+  gap: 16rpx;
+  padding: 20rpx 32rpx;
+  padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
   border-top: 1rpx solid var(--yb-border);
 }
-.filter-reset, .filter-apply { display: flex; align-items: center; justify-content: center; margin: 0; padding: 16rpx; min-width: 0; min-height: 44px; border-radius: 20rpx; font-size: 28rpx; line-height: 1.5; }
+
+.filter-reset,
+.filter-apply {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 16rpx;
+  min-width: 0;
+  min-height: 84rpx;
+  border-radius: 999rpx;
+  font-size: 27rpx;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
 .filter-reset { flex: 1; background: var(--yb-bg); color: var(--yb-text-2); }
 .filter-apply { flex: 2; background: var(--yb-primary); color: var(--yb-btn-fg); }
-.filter-layer button::after, .filter-trigger::after { border: 0; }
-.lang-bo .filter-option, .lang-bo .filter-sheet-title, .lang-bo .filter-summary { line-height: 1.9; }
-.level-hint {
-  margin: 20rpx 0 0;
-  font-size: 24rpx;
+.filter-layer button::after,
+.filter-trigger::after { border: 0; }
+.lang-bo .filter-option,
+.lang-bo .filter-sheet-title,
+.lang-bo .filter-summary { line-height: 1.9; }
+
+.retry-pad-btn,
+.more-btn {
+  margin-top: 18rpx;
 }
-.chip-hint {
-  margin-left: 12rpx;
-  color: var(--yb-text-3);
+
+.spec-note {
+  margin: 0 0 18rpx;
+  padding: 0 6rpx;
   font-size: 22rpx;
 }
-.search-icon {
-  font-size: 36rpx;
-  line-height: 1;
+
+.spec-sub-note {
+  margin-bottom: 16rpx;
+  font-size: 23rpx;
 }
-.search-submit { display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex: none; min-height: 44px; margin: 0; padding: 14rpx 24rpx; border-radius: 999rpx; background: var(--yb-hero-gradient); color: #ffffff; font-size: 26rpx; font-weight: 700; line-height: 1.5; box-shadow: 0 8rpx 20rpx rgba(37, 99, 235, 0.25); }
-.search-submit::after { border: 0; }
-.search-input.is-tibetan { font-family: 'QhybTibetan', 'Microsoft Himalaya', serif; font-size: 30rpx; }
-.lang-bo .search-submit { line-height: 1.9; }
-/* 规范命中是可以点开原文的，所以给它一个卡片的样子，而不是一段说明文字。 */
-.guide-row.is-tap { display: flex; align-items: center; gap: 12rpx; margin: 0 0 12rpx; padding: 18rpx 20rpx; border: 1rpx solid var(--yb-border); border-radius: 18rpx; background: var(--yb-bg); }
-/* 网络回来才出现的这几张卡，跟着结果一起长出来。is-fresh 只在换关键词时重新加上，
-   翻页追加的不播。关键帧写在页面里：页面样式是隔离的，全局的 yb-in 在这里取不到。 */
+
+/* 规范卡片列表 */
+.guide-row.is-tap {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin: 0 0 12rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid var(--yb-border);
+  border-radius: 20rpx;
+  background: var(--yb-surface-subtle);
+}
+
 @keyframes yb-spec-in {
-  from { opacity: 0; transform: translateY(16rpx); }
+  from { opacity: 0; transform: translateY(14rpx); }
   to { opacity: 1; transform: translateY(0); }
 }
-.guide-row.is-tap.is-fresh { animation: yb-spec-in 0.3s cubic-bezier(0.22, 0.8, 0.3, 1) both; }
+
+.guide-row.is-tap.is-fresh { animation: yb-spec-in 0.28s cubic-bezier(0.22, 0.8, 0.3, 1) both; }
 .guide-row.is-tap.is-fresh:nth-child(3) { animation-delay: 0.04s; }
 .guide-row.is-tap.is-fresh:nth-child(4) { animation-delay: 0.08s; }
 .guide-row.is-tap.is-fresh:nth-child(5) { animation-delay: 0.12s; }
-.guide-row.is-tap.is-fresh:nth-child(6) { animation-delay: 0.16s; }
-.guide-row.is-tap.is-fresh:nth-child(7) { animation-delay: 0.2s; }
-.guide-row.is-tap.is-fresh:nth-child(n + 8) { animation: none; }
+.guide-row.is-tap.is-fresh:nth-child(n + 6) { animation: none; }
 .guide-row.is-tap:last-child { margin-bottom: 0; }
-.guide-row.is-tap .dt { min-width: 0; flex: 1; margin: 0; color: var(--yb-text); font-size: 27rpx; font-weight: 400; }
+.guide-row.is-tap .dt { min-width: 0; flex: 1; margin: 0; color: var(--yb-text); font-size: 26rpx; font-weight: 500; }
 .guide-row.is-tap .dd { flex: none; margin: 0; color: var(--yb-text-3); font-size: 21rpx; white-space: nowrap; }
-.guide-row-arrow { flex: none; color: var(--yb-text-3); font-size: 34rpx; }
-/* 规范档的摘要下面那一句免责：比摘要再淡一档，别抢了条数。 */
-.spec-note { margin: 0 0 20rpx; font-size: 23rpx; }
+.guide-row-arrow { flex: none; color: var(--yb-text-4); display: inline-flex; align-items: center; }
 
 @media (min-width: 1024px) {
-  .search-input { font-size: 18px; }
-  .search-submit { padding: 10px 18px; font-size: 16px; line-height: 1.5; }
+  .search-input { font-size: 16px; }
+  .search-submit { min-height: 44px; padding: 0 22px; font-size: 15px; }
   .yb-page .scope-tabs .scope-tab,
-  .yb-page.lang-en .scope-tab { min-height: 44px; padding: 10px 16px; font-size: 16px; line-height: 1.5; }
-  .filter-toolbar { font-size: 16px; }
-  .filter-summary { font-size: 14px; line-height: 1.5; }
-  .filter-trigger { padding: 10px 16px; font-size: 16px; line-height: 1.5; }
-  .filter-count { font-size: 14px; }
-  .level-hint,
-  .spec-note { font-size: 14px; line-height: 1.5; }
-  .filter-sheet-title { font-size: 20px; }
-  .filter-section-title { font-size: 14px; }
-  .filter-option { padding: 10px 14px; font-size: 14px; line-height: 1.5; }
+  .yb-page.lang-en .scope-tab { min-height: 40px; padding: 8px 14px; font-size: 15px; }
+  .filter-toolbar { font-size: 15px; }
+  .filter-summary { font-size: 14px; }
+  .filter-trigger { min-height: 40px; padding: 0 16px; font-size: 14px; }
+  .spec-note { font-size: 13px; }
+  .filter-sheet-title { font-size: 18px; }
+  .filter-section-title { font-size: 13px; }
+  .filter-option { padding: 10px 14px; font-size: 14px; }
   .filter-reset,
-  .filter-apply { font-size: 16px; line-height: 1.5; }
+  .filter-apply { font-size: 15px; }
 }
 </style>

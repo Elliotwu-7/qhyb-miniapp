@@ -5,6 +5,7 @@ import { fitClass } from '../lib/fit'
 import { matchedAliasHint, splitHighlight } from '../lib/highlight'
 import HopList from './HopList.vue'
 import PriceFigure from './PriceFigure.vue'
+import YbIcon from './YbIcon.vue'
 import { laterDateText, isEffectivelyStopped, isUpcoming, isUpcomingExecute, currentPriceOf, nextPriceOf, priceByLevel } from '../lib/status'
 import { levelLabel } from '../lib/price'
 import { categoryLabel, drugKindText, hcKindText, payLabel, pharmacopoeiaText, t } from '../lib/i18n'
@@ -105,7 +106,10 @@ function openLabel() {
         <view v-for="(hit, i) in pharmacopoeia" :key="i" class="result-note">{{ t('drug.pharmacopoeia') }}：{{ pharmacopoeiaText(hit) }}</view>
       </view>
       <HopList :hops="hops || NO_HOPS" as-drug @jump="emit('jump', $event)" />
-      <view class="result-cta" @click.stop="openLabel">{{ t('nav.label') }} ›</view>
+      <view class="result-cta cta-row" @click.stop="openLabel">
+        <text>{{ t('nav.label') }}</text>
+        <YbIcon name="chevron-right" :size="26" />
+      </view>
     </template>
 
     <template v-else-if="consumable">
@@ -172,7 +176,10 @@ function openLabel() {
       </view>
       <HopList :hops="hops || NO_HOPS" @jump="emit('jump', $event)" />
       <view v-if="stopped && item.successors.length">
-        <view v-for="s in item.successors" :key="s.id" class="result-cta" hover-class="is-press" :hover-stay-time="80" @click.stop="emit('jump', s.id)">{{ t('result.useInstead', { name: ctSoft(s.name) }) }} ›</view>
+        <view v-for="s in item.successors" :key="s.id" class="result-cta cta-row" hover-class="is-press" :hover-stay-time="80" @click.stop="emit('jump', s.id)">
+          <text class="cta-text">{{ t('result.useInstead', { name: ctSoft(s.name) }) }}</text>
+          <YbIcon name="chevron-right" :size="26" />
+        </view>
       </view>
     </template>
   </view>
@@ -275,5 +282,15 @@ function openLabel() {
   color: var(--yb-text);
   font-size: 34rpx;
   font-weight: 700;
+}
+.cta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.cta-text {
+  flex: 1;
+  min-width: 0;
 }
 </style>

@@ -1,0 +1,279 @@
+/*
+ * 青保查 · Apple Health 清雅极简玻璃风 Design Tokens
+ * 统一浅色/深色语义变量、柔和顶部环境光、玻璃卡片层次与动效节拍。
+ */
+
+page {
+  /* 品牌与强调色 */
+  --yb-primary: #2563eb;
+  --yb-primary-deep: #1d4ed8;
+  --yb-primary-soft: #eef4ff;
+  --yb-accent: #0ea5e9;
+  --yb-teal: #0d9488;
+  --yb-teal-soft: #ecfdf5;
+  --yb-indigo: #4f46e5;
+  --yb-indigo-soft: #eef2ff;
+  --yb-amber: #d97706;
+  --yb-amber-soft: #fffbeb;
+  --yb-violet: #7c3aed;
+  --yb-violet-soft: #f5f3ff;
+  --yb-rose: #e11d48;
+  --yb-rose-soft: #fff1f2;
+
+  /* Apple Health 清透画布：极轻柔的顶部环境光无缝过渡到干净微冷白底 */
+  --yb-bg: #f4f7fb;
+  --yb-bg-mesh:
+    radial-gradient(ellipse 92% 42% at 15% -6%, rgba(59, 130, 246, 0.13) 0%, rgba(59, 130, 246, 0) 68%),
+    radial-gradient(ellipse 76% 36% at 88% -4%, rgba(20, 184, 166, 0.1) 0%, rgba(20, 184, 166, 0) 66%),
+    linear-gradient(180deg, #eff4fc 0%, #f4f7fb 24%, #f5f7fa 100%);
+
+  /* 玻璃与卡片材质 */
+  --yb-surface: #ffffff;
+  --yb-surface-subtle: #f8fafc;
+  --yb-glass: rgba(255, 255, 255, 0.92);
+  --yb-glass-strong: rgba(255, 255, 255, 0.97);
+  --yb-glass-border: rgba(255, 255, 255, 0.9);
+  --yb-border: rgba(15, 23, 42, 0.065);
+  --yb-border-strong: rgba(15, 23, 42, 0.11);
+  --yb-card-shadow: 0 6rpx 24rpx rgba(15, 23, 42, 0.045), 0 1rpx 3rpx rgba(15, 23, 42, 0.03);
+  --yb-card-shadow-hover: 0 12rpx 32rpx rgba(15, 23, 42, 0.075), 0 2rpx 6rpx rgba(15, 23, 42, 0.04);
+
+  /* 文字层次 */
+  --yb-text: #0f172a;
+  --yb-text-2: #475569;
+  --yb-text-3: #64748b;
+  --yb-text-4: #94a3b8;
+
+  /* 语义微标 */
+  --yb-badge-limit-bg: #fef3c7;
+  --yb-badge-limit-fg: #b45309;
+  --yb-badge-hc-bg: #e0f2fe;
+  --yb-badge-hc-fg: #0369a1;
+  --yb-badge-spec-bg: #ede9fe;
+  --yb-badge-spec-fg: #6d28d9;
+
+  /* 医保支付类别（甲 / 乙 / 丙） */
+  --yb-pay-a-bg: #ecfdf5;
+  --yb-pay-a-fg: #047857;
+  --yb-pay-b-bg: #eff6ff;
+  --yb-pay-b-fg: #1d4ed8;
+  --yb-pay-c-bg: #f1f5f9;
+  --yb-pay-c-fg: #475569;
+
+  /* 搜索关键词高亮 */
+  --yb-hl-bg: rgba(37, 99, 235, 0.12);
+  --yb-hl-fg: #1d4ed8;
+
+  /* 骨架屏 */
+  --yb-skel-a: #e8eef7;
+  --yb-skel-b: #f4f7fc;
+
+  /* 状态色 */
+  --yb-stop-bg: #334155;
+  --yb-merge: #b45309;
+  --yb-merge-bg: #fff7ed;
+  --yb-danger: #dc2626;
+  --yb-now: #059669;
+  --yb-now-strong: #047857;
+  --yb-future: #2563eb;
+
+  /* 搜索框专用 */
+  --yb-search-bg: rgba(255, 255, 255, 0.96);
+  --yb-search-border: rgba(37, 99, 235, 0.12);
+  --yb-search-shadow: 0 12rpx 38rpx rgba(15, 23, 42, 0.06), 0 2rpx 8rpx rgba(37, 99, 235, 0.04);
+  --yb-search-focus-border: rgba(37, 99, 235, 0.42);
+  --yb-search-focus-shadow: 0 16rpx 46rpx rgba(37, 99, 235, 0.14), 0 0 0 6rpx rgba(37, 99, 235, 0.08);
+  --yb-icon-muted: #64748b;
+  --yb-clear-bg: #eef2f6;
+
+  /* 芯片与分段器 */
+  --yb-chip-bg: rgba(255, 255, 255, 0.88);
+  --yb-chip-border: rgba(15, 23, 42, 0.08);
+  --yb-chip-on-border: rgba(37, 99, 235, 0.28);
+  --yb-chip-x: #94a3b8;
+  --yb-chip-x-hover-bg: rgba(15, 23, 42, 0.06);
+  --yb-level-track: rgba(15, 23, 42, 0.055);
+
+  /* 提示条与状态横幅 */
+  --yb-notice-bg: rgba(238, 244, 255, 0.88);
+  --yb-notice-fg: #1e40af;
+  --yb-soon-bg: #fffbeb;
+  --yb-soon-fg: #9a3412;
+  --yb-soon-border: #fcd34d;
+  --yb-now-bg: #d1fae5;
+  --yb-now-fg: #065f46;
+  --yb-now-banner-bg: #ecfdf5;
+  --yb-now-banner-fg: #065f46;
+  --yb-now-banner-border: #a7f3d0;
+  --yb-pending-bg: #dbeafe;
+  --yb-pending-fg: #1e40af;
+  --yb-pending-banner-bg: #eff6ff;
+  --yb-pending-banner-fg: #1e3a8a;
+  --yb-pending-border: #bfdbfe;
+
+  /* 卡片状态变体 */
+  --yb-card-stopped-bg: rgba(241, 245, 249, 0.86);
+  --yb-card-stopped-border: rgba(100, 116, 139, 0.24);
+  --yb-card-merged-border: rgba(217, 119, 6, 0.34);
+  --yb-card-soon-border: rgba(13, 148, 136, 0.36);
+  --yb-card-pending-bg: rgba(248, 251, 255, 0.94);
+  --yb-card-pending-border: rgba(59, 130, 246, 0.32);
+
+  /* 按钮与警告 */
+  --yb-cta-merge-bg: #fff7ed;
+  --yb-cta-merge-fg: #9a3412;
+  --yb-cta-stop-bg: #dc2626;
+  --yb-cta-stop-fg: #ffffff;
+  --yb-alert-danger-bg: #dc2626;
+  --yb-alert-danger-fg: #ffffff;
+  --yb-price-blocked: #1e3a8a;
+  --yb-stopped-title: #64748b;
+  --yb-merge-note: #9a3412;
+  --yb-history-rail: #e2e8f0;
+  --yb-history-old: #94a3b8;
+  --yb-banner-merge-fg: #92400e;
+  --yb-banner-merge-border: #fcd34d;
+  --yb-btn: #2563eb;
+  --yb-btn-fg: #ffffff;
+
+  /* 知识图谱关系色 */
+  --yb-rel-spec: #0d9488;
+  --yb-rel-succession: #d97706;
+  --yb-rel-mention: #2563eb;
+  --yb-rel-audit: #7c3aed;
+  --yb-rel-class: #64748b;
+
+  /* 动效曲线与时长 */
+  --yb-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --yb-duration-press: 120ms;
+  --yb-duration-state: 180ms;
+  --yb-duration-panel: 240ms;
+  --yb-duration-view: 260ms;
+
+  color: var(--yb-text);
+  background: var(--yb-bg);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 28rpx;
+  line-height: 1.5;
+}
+
+page.theme-dark,
+.theme-dark {
+  --yb-primary: #60a5fa;
+  --yb-primary-deep: #3b82f6;
+  --yb-primary-soft: rgba(59, 130, 246, 0.16);
+  --yb-accent: #38bdf8;
+  --yb-teal: #2dd4bf;
+  --yb-teal-soft: rgba(20, 184, 166, 0.16);
+  --yb-indigo: #818cf8;
+  --yb-indigo-soft: rgba(99, 102, 241, 0.18);
+  --yb-amber: #fbbf24;
+  --yb-amber-soft: rgba(245, 158, 11, 0.16);
+  --yb-violet: #a78bfa;
+  --yb-violet-soft: rgba(139, 92, 246, 0.18);
+  --yb-rose: #fb7185;
+  --yb-rose-soft: rgba(244, 63, 94, 0.18);
+
+  --yb-bg: #0b111e;
+  --yb-bg-mesh:
+    radial-gradient(ellipse 92% 42% at 15% -6%, rgba(59, 130, 246, 0.18) 0%, rgba(59, 130, 246, 0) 68%),
+    radial-gradient(ellipse 76% 36% at 88% -4%, rgba(20, 184, 166, 0.13) 0%, rgba(20, 184, 166, 0) 66%),
+    linear-gradient(180deg, #0f172a 0%, #0b111e 28%, #0b111e 100%);
+
+  --yb-surface: #141c2e;
+  --yb-surface-subtle: #111827;
+  --yb-glass: rgba(20, 28, 46, 0.88);
+  --yb-glass-strong: rgba(24, 34, 56, 0.94);
+  --yb-glass-border: rgba(148, 163, 184, 0.16);
+  --yb-border: rgba(148, 163, 184, 0.14);
+  --yb-border-strong: rgba(148, 163, 184, 0.24);
+  --yb-card-shadow: 0 10rpx 28rpx rgba(0, 0, 0, 0.28);
+  --yb-card-shadow-hover: 0 14rpx 36rpx rgba(0, 0, 0, 0.36);
+
+  --yb-text: #f1f5f9;
+  --yb-text-2: #cbd5e1;
+  --yb-text-3: #94a3b8;
+  --yb-text-4: #64748b;
+
+  --yb-badge-limit-bg: rgba(245, 158, 11, 0.18);
+  --yb-badge-limit-fg: #fcd34d;
+  --yb-badge-hc-bg: rgba(14, 165, 233, 0.2);
+  --yb-badge-hc-fg: #7dd3fc;
+  --yb-badge-spec-bg: rgba(139, 92, 246, 0.22);
+  --yb-badge-spec-fg: #c4b5fd;
+
+  --yb-pay-a-bg: rgba(16, 185, 129, 0.18);
+  --yb-pay-a-fg: #6ee7b7;
+  --yb-pay-b-bg: rgba(59, 130, 246, 0.2);
+  --yb-pay-b-fg: #93c5fd;
+  --yb-pay-c-bg: rgba(148, 163, 184, 0.16);
+  --yb-pay-c-fg: #cbd5e1;
+
+  --yb-hl-bg: rgba(96, 165, 250, 0.24);
+  --yb-hl-fg: #93c5fd;
+
+  --yb-skel-a: #1a2439;
+  --yb-skel-b: #24314c;
+
+  --yb-stop-bg: #334155;
+  --yb-merge: #fbbf24;
+  --yb-merge-bg: rgba(180, 83, 9, 0.22);
+  --yb-danger: #f87171;
+  --yb-now: #34d399;
+  --yb-now-strong: #6ee7b7;
+  --yb-future: #60a5fa;
+
+  --yb-search-bg: rgba(22, 31, 50, 0.94);
+  --yb-search-border: rgba(148, 163, 184, 0.2);
+  --yb-search-shadow: 0 12rpx 38rpx rgba(0, 0, 0, 0.34);
+  --yb-search-focus-border: rgba(96, 165, 250, 0.52);
+  --yb-search-focus-shadow: 0 16rpx 46rpx rgba(37, 99, 235, 0.26), 0 0 0 6rpx rgba(59, 130, 246, 0.16);
+  --yb-icon-muted: #94a3b8;
+  --yb-clear-bg: #243049;
+
+  --yb-chip-bg: rgba(22, 31, 50, 0.88);
+  --yb-chip-border: rgba(148, 163, 184, 0.18);
+  --yb-chip-on-border: rgba(96, 165, 250, 0.42);
+  --yb-chip-x: #94a3b8;
+  --yb-chip-x-hover-bg: rgba(255, 255, 255, 0.08);
+  --yb-level-track: rgba(255, 255, 255, 0.07);
+
+  --yb-notice-bg: rgba(30, 58, 138, 0.34);
+  --yb-notice-fg: #bfdbfe;
+  --yb-soon-bg: rgba(180, 83, 9, 0.24);
+  --yb-soon-fg: #fdba74;
+  --yb-soon-border: rgba(217, 119, 6, 0.45);
+  --yb-now-bg: rgba(6, 95, 70, 0.42);
+  --yb-now-fg: #6ee7b7;
+  --yb-now-banner-bg: rgba(6, 95, 70, 0.32);
+  --yb-now-banner-fg: #a7f3d0;
+  --yb-now-banner-border: rgba(52, 211, 153, 0.36);
+  --yb-pending-bg: rgba(30, 58, 138, 0.42);
+  --yb-pending-fg: #93c5fd;
+  --yb-pending-banner-bg: rgba(30, 58, 138, 0.32);
+  --yb-pending-banner-fg: #bfdbfe;
+  --yb-pending-border: rgba(96, 165, 250, 0.38);
+
+  --yb-card-stopped-bg: rgba(26, 33, 47, 0.86);
+  --yb-card-stopped-border: rgba(100, 116, 139, 0.32);
+  --yb-card-merged-border: rgba(217, 119, 6, 0.45);
+  --yb-card-soon-border: rgba(45, 212, 191, 0.42);
+  --yb-card-pending-bg: rgba(20, 32, 54, 0.9);
+  --yb-card-pending-border: rgba(96, 165, 250, 0.42);
+
+  --yb-cta-merge-bg: rgba(180, 83, 9, 0.26);
+  --yb-cta-merge-fg: #fdba74;
+  --yb-cta-stop-bg: #b91c1c;
+  --yb-cta-stop-fg: #ffffff;
+  --yb-alert-danger-bg: #b91c1c;
+  --yb-alert-danger-fg: #ffffff;
+  --yb-price-blocked: #93c5fd;
+  --yb-stopped-title: #94a3b8;
+  --yb-merge-note: #fdba74;
+  --yb-history-rail: #334155;
+  --yb-history-old: #64748b;
+  --yb-banner-merge-fg: #fdba74;
+  --yb-banner-merge-border: rgba(217, 119, 6, 0.45);
+  --yb-btn: #3b82f6;
+  --yb-btn-fg: #ffffff;
+}

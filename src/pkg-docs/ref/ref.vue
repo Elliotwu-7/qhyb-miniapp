@@ -5,6 +5,7 @@ import ContentNotice from '../../components/ContentNotice.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
+import YbIcon from '../../components/YbIcon.vue'
 import { mpRefItem, mpRefMeta, mpRefSearch, type RefItem, type RefMeta, type RefMetaDataset } from '../../lib/api'
 import { localeClass, t } from '../../lib/i18n'
 import { REF_PAGE_SIZE, REF_PART_LIMIT, REF_SCOPES, activeDataset, refDetailRows, refFieldLabel, refKindLabel, refScopeClass, refScopeCount, refScopeLabel } from '../../lib/refData'
@@ -265,9 +266,11 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ ref: openI
     </view>
 
     <view class="ref-search">
-      <text class="ref-search-icon">?</text>
-      <input v-model="text" class="ref-search-input" type="text" :aria-label="t('ref.searchPlaceholder')" :placeholder="t('ref.searchPlaceholder')" confirm-type="search" />
-      <text v-if="text" class="ref-search-clear" role="button" :aria-label="t('home.clear')" hover-class="is-press" :hover-stay-time="80" @click="text = ''">脳</text>
+      <view class="ref-search-icon"><YbIcon name="search" :size="30" /></view>
+      <input v-model="text" class="ref-search-input" type="text" :aria-label="t('ref.searchPlaceholder')" :placeholder="t('ref.searchPlaceholder')" placeholder-class="search-placeholder" confirm-type="search" />
+      <view v-if="text" class="ref-search-clear" role="button" :aria-label="t('home.clear')" hover-class="is-press" :hover-stay-time="80" @click="text = ''">
+        <YbIcon name="close" :size="22" />
+      </view>
     </view>
 
     <view class="ref-count">{{ listLoading && !rows.length ? t('ref.loading') : t('ref.count', { count: total }) }}</view>
@@ -372,35 +375,34 @@ onShareTimeline(() => ({ title: shareTitle.value, query: shareQuery({ ref: openI
 </template>
 
 <style lang="scss" scoped>
-.ref-page { padding: 28rpx 24rpx calc(48rpx + env(safe-area-inset-bottom)); }
-.ref-head { padding: 8rpx 8rpx 20rpx; }
-.ref-eyebrow { color: var(--yb-primary); font-size: 22rpx; font-weight: 700; letter-spacing: .12em; }
-.ref-title { margin-top: 8rpx; font-size: 46rpx; font-weight: 760; letter-spacing: -.04em; }
+.ref-page { padding: 24rpx 28rpx calc(56rpx + env(safe-area-inset-bottom)); }
+.ref-head { padding: 6rpx 4rpx 20rpx; }
+.ref-eyebrow { color: var(--yb-primary); font-size: 22rpx; font-weight: 700; letter-spacing: .08em; }
+.ref-title { margin-top: 8rpx; font-size: 40rpx; font-weight: 750; letter-spacing: -.02em; }
 .ref-sub { margin-top: 8rpx; color: var(--yb-text-3); font-size: 23rpx; line-height: 1.5; }
-.ref-notice { margin: 0 8rpx 16rpx; padding: 20rpx 22rpx; border: 1rpx solid var(--yb-border); border-radius: 20rpx; background: var(--yb-surface); color: var(--yb-text-3); font-size: 23rpx; line-height: 1.6; }
+.ref-notice { margin: 0 0 16rpx; padding: 20rpx 24rpx; border: 1rpx solid var(--yb-border); border-radius: 24rpx; background: var(--yb-glass); box-shadow: var(--yb-card-shadow); color: var(--yb-text-3); font-size: 23rpx; line-height: 1.6; }
 .ref-scopes { display: flex; gap: 12rpx; margin-bottom: 16rpx; }
-.ref-scope-tab { min-width: 0; flex: 1; padding: 18rpx 12rpx 16rpx; border: 1rpx solid var(--yb-border); border-radius: 20rpx; background: var(--yb-surface); text-align: center; }
-.ref-scope-name { display: flex; align-items: center; justify-content: center; min-height: 2.8em; color: var(--yb-text-2); font-size: 26rpx; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
-.ref-scope-count { display: block; margin-top: 6rpx; color: var(--yb-text-3); font-size: 21rpx; }
+.ref-scope-tab { min-width: 0; flex: 1; padding: 18rpx 12rpx 16rpx; border: 1rpx solid var(--yb-border); border-radius: 24rpx; background: var(--yb-glass); box-shadow: var(--yb-card-shadow); text-align: center; }
+.ref-scope-name { display: flex; align-items: center; justify-content: center; min-height: 2.6em; color: var(--yb-text-2); font-size: 25rpx; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.ref-scope-count { display: block; margin-top: 6rpx; color: var(--yb-text-3); font-size: 21rpx; font-variant-numeric: tabular-nums; }
 .ref-scope-tab.is-on { border-color: var(--yb-chip-on-border); background: var(--yb-primary-soft); }
 .ref-scope-tab.is-on .ref-scope-name { color: var(--yb-primary); }
-/* 涓変釜鑼冨洿鍚勭粰涓€涓簳鑹诧紝鎵竴鐪煎氨鐭ラ亾鑷繁鍦ㄧ湅璋佺殑鏁版嵁 */
 .ref-scope-tab.is-on.is-cn { background: #e8f0ff; border-color: #b9cdfa; }
 .ref-scope-tab.is-on.is-cn .ref-scope-name { color: #1d4ed8; }
 .ref-scope-tab.is-on.is-sh { background: #fdeee4; border-color: #f3c9a8; }
 .ref-scope-tab.is-on.is-sh .ref-scope-name { color: #c2410c; }
 .ref-scope-tab.is-on.is-sd { background: #e3f5ec; border-color: #a9dcc2; }
 .ref-scope-tab.is-on.is-sd .ref-scope-name { color: #047857; }
-.ref-search { display: flex; align-items: center; gap: 10rpx; margin-bottom: 12rpx; padding: 0 14rpx; min-height: 76rpx; border: 1rpx solid var(--yb-border); border-radius: 18rpx; background: var(--yb-surface); }
-.ref-search-icon { flex: none; color: var(--yb-text-3); font-size: 34rpx; line-height: 1; }
-.ref-search-input { min-width: 0; flex: 1; height: 72rpx; border: 0; background: transparent; color: var(--yb-text); font-size: 25rpx; }
-.ref-search-clear { width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--yb-clear-bg); color: var(--yb-text-3); font-size: 30rpx; line-height: 44px; text-align: center; }
-.ref-count { margin: 0 8rpx 12rpx; color: var(--yb-text-3); font-size: 22rpx; }
+.ref-search { display: flex; align-items: center; gap: 12rpx; margin-bottom: 14rpx; padding: 0 18rpx 0 24rpx; min-height: 88rpx; border: 1.5rpx solid var(--yb-search-border); border-radius: 999rpx; background: var(--yb-search-bg); box-shadow: var(--yb-search-shadow); }
+.ref-search-icon { flex: none; display: inline-flex; align-items: center; color: var(--yb-icon-muted); }
+.ref-search-input { min-width: 0; flex: 1; height: 78rpx; border: 0; background: transparent; color: var(--yb-text); font-size: 27rpx; }
+.ref-search-clear { display: inline-flex; align-items: center; justify-content: center; width: 52rpx; height: 52rpx; flex: none; border-radius: 50%; background: var(--yb-clear-bg); color: var(--yb-text-3); }
+.ref-count { margin: 0 6rpx 14rpx; color: var(--yb-text-3); font-size: 22rpx; }
 .ref-chips { display: flex; flex-wrap: wrap; gap: 10rpx; margin-bottom: 14rpx; }
-.ref-chip { display: flex; align-items: center; box-sizing: border-box; min-height: 44px; max-width: 100%; padding: 12rpx 18rpx; border: 1rpx solid var(--yb-border); border-radius: 999rpx; background: var(--yb-surface); color: var(--yb-text-2); font-size: 24rpx; overflow-wrap: anywhere; }
+.ref-chip { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 64rpx; max-width: 100%; padding: 8rpx 20rpx; border: 1rpx solid var(--yb-border); border-radius: 999rpx; background: var(--yb-glass); color: var(--yb-text-2); font-size: 23rpx; overflow-wrap: anywhere; }
 .ref-chip.is-on { border-color: var(--yb-chip-on-border); background: var(--yb-primary-soft); color: var(--yb-primary); font-weight: 700; }
 .ref-chip-count { margin-left: 8rpx; color: var(--yb-text-3); font-size: 20rpx; }
-.ref-card { margin-bottom: 14rpx; border: 1rpx solid var(--yb-border); border-radius: 22rpx; background: var(--yb-surface); overflow: hidden; }
+.ref-card { margin-bottom: 16rpx; border: 1rpx solid var(--yb-border); border-radius: 26rpx; background: var(--yb-glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--yb-card-shadow); overflow: hidden; }
 .ref-card-main { padding: 20rpx 22rpx; }
 .ref-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 10rpx; }
 .ref-badge { padding: 4rpx 12rpx; border-radius: 8rpx; font-size: 20rpx; font-weight: 700; }

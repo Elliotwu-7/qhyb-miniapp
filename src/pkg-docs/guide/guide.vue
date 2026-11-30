@@ -5,6 +5,7 @@ import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import HomePill from '../../components/HomePill.vue'
 import GuideBlock from '../../components/GuideBlock.vue'
+import YbIcon from '../../components/YbIcon.vue'
 import { useContentTranslation } from '../../lib/content'
 import { fetchItemDetail } from '../../lib/data'
 import { findParentItem, resolveGuide } from '../../lib/guide'
@@ -122,7 +123,7 @@ onShow(() => applyChrome())
             <text class="guide-spec-name">{{ row.name }}</text>
             <text class="guide-spec-meta">{{ row.code }} · {{ t('spec.pageLabel', { page: row.page }) }}</text>
           </view>
-          <text class="guide-spec-arrow">›</text>
+          <view class="guide-spec-arrow"><YbIcon name="chevron-right" :size="26" /></view>
         </view>
         <view class="muted guide-spec-note">{{ t('spec.itemsNote') }}</view>
       </view>
@@ -132,14 +133,14 @@ onShow(() => applyChrome())
 </template>
 
 <style lang="scss" scoped>
-.guide-page { padding: 28rpx 24rpx calc(48rpx + env(safe-area-inset-bottom)); }
-.guide-name { margin: 8rpx 8rpx 20rpx; color: var(--yb-text); font-size: 40rpx; font-weight: 760; line-height: 1.35; }
-.guide-copy { margin-top: 16rpx; color: var(--yb-text); font-size: 28rpx; line-height: 1.7; white-space: pre-wrap; }
+.guide-page { padding: 24rpx 28rpx calc(56rpx + env(safe-area-inset-bottom)); }
+.guide-name { margin: 6rpx 4rpx 20rpx; color: var(--yb-text); font-size: 38rpx; font-weight: 750; line-height: 1.32; letter-spacing: -0.02em; }
+.guide-copy { margin-top: 16rpx; color: var(--yb-text-2); font-size: 27rpx; line-height: 1.75; white-space: pre-wrap; }
 .guide-spec { display: flex; align-items: center; gap: 12rpx; min-height: 84rpx; border-bottom: 1rpx solid var(--yb-border); }
 .guide-spec:last-of-type { border-bottom: 0; }
 .guide-spec-main { min-width: 0; flex: 1; }
-.guide-spec-name { display: block; overflow: hidden; color: var(--yb-text); font-size: 26rpx; white-space: nowrap; text-overflow: ellipsis; }
+.guide-spec-name { display: block; overflow: hidden; color: var(--yb-text); font-size: 26rpx; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
 .guide-spec-meta { display: block; margin-top: 4rpx; color: var(--yb-text-3); font-size: 21rpx; }
-.guide-spec-arrow { flex: none; color: var(--yb-text-3); font-size: 34rpx; }
+.guide-spec-arrow { flex: none; color: var(--yb-text-4); display: inline-flex; align-items: center; }
 .guide-spec-note { margin-top: 14rpx; font-size: 22rpx; line-height: 1.6; }
 </style>

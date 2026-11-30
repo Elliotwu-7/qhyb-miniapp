@@ -5,6 +5,7 @@ import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import SearchTermsNotice from '../../components/SearchTermsNotice.vue'
+import YbIcon from '../../components/YbIcon.vue'
 import { loadSearchTerms, searchTermRevision } from '../../lib/search-terms'
 import { useContentTranslation, contentRevision } from '../../lib/content'
 import { tibetanFontReady } from '../../lib/font'
@@ -1166,9 +1167,9 @@ onShareTimeline(() => ({
     <view v-if="specError" class="graph-error">{{ specError }}</view>
     <view v-else class="graph-shell">
       <view class="graph-search-wrap">
-        <text class="graph-search-icon">⌕</text>
+        <view class="graph-search-icon"><YbIcon name="search" :size="30" /></view>
         <input v-model="graphQuery" class="graph-search-input" :class="{ 'is-tibetan': tibetanQuery }" type="text" :placeholder="t('graph.search')" placeholder-class="graph-search-placeholder" confirm-type="search" />
-        <text v-if="graphQuery" class="graph-search-clear" hover-class="is-press" :hover-stay-time="80" @click="graphQuery = ''">×</text>
+        <view v-if="graphQuery" class="graph-search-clear" hover-class="is-press" :hover-stay-time="80" @click="graphQuery = ''"><YbIcon name="close" :size="22" /></view>
         <view v-if="graphResults.length" class="graph-search-results" :class="{ 'is-fresh': resultsFresh }">
           <view v-for="item in graphResults" :key="item.id" class="graph-search-result" hover-class="is-press" :hover-stay-time="80" @click="focusSearchItem(item)">
             <view class="graph-search-kind" :class="{ drug: isDrug(item), hc: isConsumable(item) }">{{ isDrug(item) ? t('graph.drugShort') : isConsumable(item) ? t('graph.hcShort') : t('graph.serviceShort') }}</view>
@@ -1190,7 +1191,7 @@ onShareTimeline(() => ({
       <view class="graph-canvas-box">
         <canvas id="graph" canvas-id="graph" type="2d" class="graph-canvas" @touchstart="onTouchStart" @touchmove="onTouchMove" @touchend="onTouchEnd" @touchcancel="onTouchCancel" />
         <view v-if="backItem" class="graph-back" hover-class="is-press" :hover-stay-time="80" @click="goBack">
-          <text class="graph-back-arrow">‹</text>
+          <view class="graph-back-arrow"><YbIcon name="chevron-left" :size="24" /></view>
           <text class="graph-back-name">{{ ct(backItem.name) }}</text>
         </view>
         <view v-if="!ready" class="graph-canvas-hint">{{ t('graph.loading') }}</view>
@@ -1220,7 +1221,7 @@ onShareTimeline(() => ({
         <view v-for="row in visibleSelectedLinks" :key="row.id + '|' + row.rel" class="graph-related-row" hover-class="is-press" :hover-stay-time="80" @click="openItem(row.id)">
           <view class="graph-related-icon" :class="{ drug: isDrug(graphItem(row.id)), spec: row.spec, hc: isConsumable(graphItem(row.id)) }">{{ row.spec ? t('graph.specShort') : isDrug(graphItem(row.id)) ? t('graph.drugShort') : isConsumable(graphItem(row.id)) ? t('graph.hcShort') : t('graph.serviceShort') }}</view>
           <view class="graph-related-main"><text class="graph-related-name">{{ ct(row.name) }}</text><text class="graph-related-rel">{{ relatedRel(row) }}</text></view>
-          <text class="graph-related-arrow">›</text>
+          <view class="graph-related-arrow"><YbIcon name="chevron-right" :size="26" /></view>
         </view>
       </scroll-view>
       <view v-else class="graph-empty-related">{{ isSpec(selectedItem) ? t('graph.specEmpty') : t('graph.noRelated') }}</view>
@@ -1239,17 +1240,16 @@ onShareTimeline(() => ({
 .graph-title { margin-top: 8rpx; font-size: 46rpx; font-weight: 760; letter-spacing: -.04em; }
 .graph-sub { margin-top: 8rpx; color: var(--yb-text-3); font-size: 23rpx; line-height: 1.5; }
 .graph-stats { display: flex; gap: 12rpx; margin-bottom: 16rpx; }
-.graph-stat { flex: 1; min-width: 0; padding: 18rpx 16rpx 16rpx; border: 1rpx solid var(--yb-border); border-radius: 20rpx; background: var(--yb-surface); }
-.graph-stat-value { display: block; color: var(--yb-text); font-size: 34rpx; font-weight: 760; line-height: 1.05; }
-.graph-stat-label { display: block; margin-top: 8rpx; color: var(--yb-text-3); font-size: 22rpx; }
-.graph-error { padding: 48rpx 24rpx; border: 1rpx solid var(--yb-border); border-radius: 24rpx; background: var(--yb-surface); color: var(--yb-text-3); text-align: center; }
-.graph-shell { overflow: hidden; border: 1rpx solid var(--yb-border); border-radius: 28rpx; background: var(--yb-surface); box-shadow: 0 14rpx 44rpx rgba(27,47,86,.08); }
-.theme-dark .graph-shell { box-shadow: 0 14rpx 44rpx rgba(0,0,0,.24); }
-.graph-search-wrap { position: relative; display: flex; align-items: center; gap: 10rpx; margin: 16rpx 16rpx 0; padding: 0 14rpx; min-height: 72rpx; border: 1rpx solid var(--yb-border); border-radius: 18rpx; background: var(--yb-bg); }
-.graph-search-icon { flex: none; color: var(--yb-text-3); font-size: 34rpx; line-height: 1; }
-.graph-search-input { min-width: 0; flex: 1; height: 68rpx; border: 0; background: transparent; color: var(--yb-text); font-size: 25rpx; }
+.graph-stat { flex: 1; min-width: 0; padding: 18rpx 16rpx 16rpx; border: 1rpx solid var(--yb-border); border-radius: 24rpx; background: var(--yb-glass); box-shadow: var(--yb-card-shadow); }
+.graph-stat-value { display: block; color: var(--yb-text); font-size: 32rpx; font-weight: 750; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.graph-stat-label { display: block; margin-top: 8rpx; color: var(--yb-text-3); font-size: 21rpx; }
+.graph-error { padding: 48rpx 24rpx; border: 1rpx solid var(--yb-border); border-radius: 26rpx; background: var(--yb-glass); box-shadow: var(--yb-card-shadow); color: var(--yb-text-3); text-align: center; }
+.graph-shell { overflow: hidden; border: 1rpx solid var(--yb-border); border-radius: 30rpx; background: var(--yb-glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--yb-card-shadow); }
+.graph-search-wrap { position: relative; display: flex; align-items: center; gap: 10rpx; margin: 16rpx 16rpx 0; padding: 0 14rpx 0 22rpx; min-height: 78rpx; border: 1rpx solid var(--yb-border); border-radius: 999rpx; background: var(--yb-surface-subtle); }
+.graph-search-icon { flex: none; display: inline-flex; align-items: center; color: var(--yb-icon-muted); }
+.graph-search-input { min-width: 0; flex: 1; height: 70rpx; border: 0; background: transparent; color: var(--yb-text); font-size: 25rpx; }
 .graph-search-input.is-tibetan { font-family: 'QhybTibetan', 'Microsoft Himalaya', serif; font-size: 30rpx; }
-.graph-search-clear { width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--yb-clear-bg); color: var(--yb-text-3); font-size: 30rpx; line-height: 44px; text-align: center; }
+.graph-search-clear { display: inline-flex; align-items: center; justify-content: center; width: 52rpx; height: 52rpx; flex: none; border-radius: 50%; background: var(--yb-clear-bg); color: var(--yb-text-3); }
 .graph-search-results { position: absolute; z-index: 5; left: -1rpx; right: -1rpx; top: 78rpx; overflow: hidden; border: 1rpx solid var(--yb-border); border-radius: 18rpx; background: var(--yb-surface); box-shadow: 0 16rpx 40rpx rgba(26,45,90,.16); }
 .theme-dark .graph-search-results { box-shadow: 0 16rpx 40rpx rgba(0,0,0,.35); }
 /* 下拉结果跟着关键词长出来，和关联节点同一个拍子。is-fresh 只在结果换了一批时
@@ -1312,7 +1312,7 @@ onShareTimeline(() => ({
 .graph-note { display: block; margin: 18rpx 6rpx; }
 .graph-note-title { margin-bottom: 4rpx; color: var(--yb-text-2); font-size: 23rpx; font-weight: 700; }
 .graph-note-extra { margin-top: 8rpx; color: var(--yb-text-3); font-size: 22rpx; line-height: 1.55; }
-.graph-selection { padding: 22rpx; border: 1rpx solid var(--yb-border); border-radius: 26rpx; background: var(--yb-surface); box-shadow: 0 12rpx 36rpx rgba(27,47,86,.06); }
+.graph-selection { padding: 24rpx; border: 1rpx solid var(--yb-border); border-radius: 28rpx; background: var(--yb-glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: var(--yb-card-shadow); }
 .graph-selection-top, .graph-selection-head, .graph-related-head, .graph-selection-actions { display: flex; align-items: center; }
 .graph-selection-top, .graph-related-head { justify-content: space-between; }
 .graph-selection-head { flex-wrap: wrap; gap: 12rpx; margin-top: 8rpx; }

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
+import YbIcon from '../../components/YbIcon.vue'
 import { avatarSrc } from '../../lib/api'
 import { failMessage } from '../../lib/fail'
 import { ensureTibetanFont } from '../../lib/font'
@@ -290,8 +291,11 @@ onShareTimeline(() => ({
     </view>
 
     <view class="surface yb-in yb-in-3 me-settings">
-      <view class="section-label">{{ t('me.priceLevel') }}</view>
-      <view class="muted">{{ t('me.priceLevelNote') }}</view>
+      <view class="section-label">
+        <YbIcon name="building" :size="28" />
+        <text>{{ t('me.priceLevel') }}</text>
+      </view>
+      <view class="muted setting-note">{{ t('me.priceLevelNote') }}</view>
       <view class="level-switch">
         <view
           v-for="lv in levels"
@@ -309,8 +313,11 @@ onShareTimeline(() => ({
     </view>
 
     <view class="surface language-card yb-in yb-in-3 me-settings">
-      <view class="section-label">{{ t('language.title') }}</view>
-      <view class="muted">{{ t('language.note') }}</view>
+      <view class="section-label">
+        <YbIcon name="sparkles" :size="28" />
+        <text>{{ t('language.title') }}</text>
+      </view>
+      <view class="muted setting-note">{{ t('language.note') }}</view>
       <view class="language-switch">
         <view
           v-for="lang in languages"
@@ -326,10 +333,22 @@ onShareTimeline(() => ({
       </view>
     </view>
 
-    <view class="account-row">
-      <view class="link" hover-class="is-press" :hover-stay-time="80" @click="goAbout">{{ t('me.about') }}</view>
-      <view v-if="registered" class="link" hover-class="is-press" :hover-stay-time="80" @click="onLogout">{{ t('me.logout') }}</view>
-      <view v-if="registered" class="link danger" hover-class="is-press" :hover-stay-time="80" @click="onCancel">{{ t('me.cancel') }}</view>
+    <view class="surface me-menu-card account-row yb-in yb-in-4">
+      <view class="menu-row" hover-class="is-press" :hover-stay-time="80" @click="goAbout">
+        <view class="menu-ico"><YbIcon name="info" :size="28" /></view>
+        <text class="menu-text">{{ t('me.about') }}</text>
+        <view class="menu-arrow"><YbIcon name="chevron-right" :size="26" /></view>
+      </view>
+      <view v-if="registered" class="menu-row" hover-class="is-press" :hover-stay-time="80" @click="onLogout">
+        <view class="menu-ico"><YbIcon name="user" :size="28" /></view>
+        <text class="menu-text">{{ t('me.logout') }}</text>
+        <view class="menu-arrow"><YbIcon name="chevron-right" :size="26" /></view>
+      </view>
+      <view v-if="registered" class="menu-row is-danger" hover-class="is-press" :hover-stay-time="80" @click="onCancel">
+        <view class="menu-ico is-danger"><YbIcon name="shield" :size="28" /></view>
+        <text class="menu-text">{{ t('me.cancel') }}</text>
+        <view class="menu-arrow"><YbIcon name="chevron-right" :size="26" /></view>
+      </view>
     </view>
 
     <SiteFoot />
@@ -338,43 +357,37 @@ onShareTimeline(() => ({
 
 <style lang="scss" scoped>
 .row {
-  margin: 8rpx 0 0;
-  font-size: 28rpx;
+  margin: 12rpx 0 0;
+  color: var(--yb-text-2);
+  font-size: 24rpx;
+}
+.setting-note {
+  font-size: 24rpx;
+  line-height: 1.5;
 }
 .warn {
   color: var(--yb-soon-fg);
-  margin: 0 0 24rpx;
+  margin: 0 0 20rpx;
+  padding: 16rpx 22rpx;
+  border-radius: 20rpx;
+  background: var(--yb-soon-bg);
+  font-size: 24rpx;
 }
 .member-card .yb-btn {
-  margin-top: 28rpx;
+  margin-top: 26rpx;
 }
 .yb-btn + .yb-btn {
-  margin-top: 16rpx;
-}
-.yb-btn.is-ghost {
-  background: transparent;
-  color: var(--yb-text);
-  border: 1rpx solid var(--yb-border);
+  margin-top: 14rpx;
 }
 .level-switch {
-  margin: 20rpx 0 8rpx;
-}
-.muted {
-  margin-bottom: 4rpx;
-}
-.account-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18rpx 28rpx;
-  justify-content: space-between;
-  margin: 8rpx 8rpx 0;
+  margin: 18rpx 0 8rpx;
 }
 .language-switch {
   display: flex;
   align-items: stretch;
   justify-content: center;
   gap: 12rpx;
-  margin-top: 20rpx;
+  margin-top: 18rpx;
 }
 .language-opt {
   display: flex;
@@ -382,14 +395,17 @@ onShareTimeline(() => ({
   align-items: center;
   justify-content: center;
   min-width: 0;
-  min-height: 44px;
-  padding: 12rpx 10rpx;
-  border: 1rpx solid var(--yb-border);
-  border-radius: 16rpx;
+  min-height: 76rpx;
+  padding: 10rpx 10rpx;
+  border: 1.5rpx solid var(--yb-border);
+  border-radius: 20rpx;
+  background: var(--yb-surface-subtle);
   color: var(--yb-text-2);
   font-size: 25rpx;
+  font-weight: 500;
   line-height: 1.35;
   text-align: center;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
 }
 .language-opt.is-on {
   border-color: var(--yb-chip-on-border);
@@ -397,18 +413,51 @@ onShareTimeline(() => ({
   color: var(--yb-primary);
   font-weight: 700;
 }
-/* 藏文行高比中文高，1.9 时整行看着往下坠、和中文格不齐；压到 1.6 并把高度给足，
-   既不切字（下加元音仍有余量），三格在任何语言下也同高同心。 */
-.lang-bo .language-opt { min-height: 76rpx; line-height: 1.6; }
+.lang-bo .language-opt { min-height: 82rpx; line-height: 1.6; }
 .language-opt.is-tibetan { font-family: 'QhybTibetan', 'Noto Serif Tibetan', 'Microsoft Himalaya', sans-serif; line-height: 1.6; }
-.link {
+
+.me-menu-card {
+  padding: 6rpx 24rpx;
+}
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  min-height: 92rpx;
+  border-bottom: 1rpx solid var(--yb-border);
+  color: var(--yb-text);
+  font-size: 27rpx;
+  font-weight: 500;
+}
+.menu-row:last-child {
+  border-bottom: 0;
+}
+.menu-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 14rpx;
+  background: var(--yb-primary-soft);
+  color: var(--yb-primary);
+  flex: none;
+}
+.menu-ico.is-danger {
+  background: var(--yb-rose-soft);
+  color: var(--yb-rose);
+}
+.menu-text {
+  flex: 1;
+  min-width: 0;
+}
+.menu-row.is-danger .menu-text {
+  color: var(--yb-danger);
+}
+.menu-arrow {
+  flex: none;
+  color: var(--yb-text-4);
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  color: var(--yb-text-2);
-  font-size: 24rpx;
-}
-.link.danger {
-  color: var(--yb-soon-fg);
 }
 </style>

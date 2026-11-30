@@ -6,6 +6,7 @@ import ContentNotice from '../../components/ContentNotice.vue'
 import HomePill from '../../components/HomePill.vue'
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
+import YbIcon from '../../components/YbIcon.vue'
 import { useContentTranslation } from '../../lib/content'
 import { fetchLabelProduct, unpackLabel, LABEL_ROWS, type DrugLabel as DrugLabelData } from '../../lib/data'
 import { mergedDrugLabel } from '../../lib/drug-labels'
@@ -71,10 +72,21 @@ onShareTimeline(() => ({title:`${ct(name.value)} ${t('nav.label')}`.trim(),query
         <view v-if="!hasLabel" class="label-hint">{{ t('label.missing') }}</view>
         <template v-else><view v-if="tierNote" class="label-tier">{{ tierNote }}</view><DrugLabel :label="label" /></template>
       </template>
-      <button class="yb-btn is-ghost browse-labels" @click="browse">{{ t('library.browse') }} ›</button>
+      <button class="yb-btn is-ghost browse-labels" @click="browse">
+        <text>{{ t('library.browse') }}</text>
+        <YbIcon name="chevron-right" :size="26" />
+      </button>
     <SiteFoot />
   </view>
 </template>
 <style lang="scss" scoped>
-.label-page{padding:28rpx 24rpx calc(48rpx + env(safe-area-inset-bottom))}.label-hero{padding:8rpx 8rpx 20rpx}.label-hero-name{margin-top:8rpx;color:var(--yb-text);font-size:42rpx;font-weight:760;line-height:1.4;overflow-wrap:anywhere}.label-hint{padding:32rpx 24rpx;border:1rpx solid var(--yb-border);border-radius:20rpx;background:var(--yb-surface);color:var(--yb-text-3);font-size:26rpx;line-height:1.8;text-align:center;margin:20rpx 0}.label-tier{margin:16rpx 0;padding:18rpx 20rpx;border:1rpx solid var(--yb-border);border-radius:16rpx;background:var(--yb-primary-soft);color:var(--yb-primary);font-size:25rpx;line-height:1.8}.library-search{padding:24rpx;background:var(--yb-surface);border:1rpx solid var(--yb-border);border-radius:20rpx;margin-bottom:24rpx}.search-label{font-size:26rpx;color:var(--yb-text-2);margin-bottom:12rpx}.library-input{min-height:88rpx;padding:0 20rpx;border:1rpx solid var(--yb-border);border-radius:12rpx;color:var(--yb-text);font-size:27rpx;margin-bottom:20rpx}.library-count{font-size:25rpx;color:var(--yb-text-3);padding:8rpx}.library-hit{padding:24rpx;margin:16rpx 0;border:1rpx solid var(--yb-border);border-radius:20rpx;background:var(--yb-surface);overflow-wrap:anywhere}.hit-name{font-size:32rpx;font-weight:650;color:var(--yb-text);line-height:1.6}.hit-meta{font-size:25rpx;color:var(--yb-text-2);line-height:1.8;margin-top:8rpx}.hit-open{font-size:26rpx;color:var(--yb-primary);padding-top:16rpx}.browse-labels{margin-top:24rpx}.lang-bo .label-hero-name{font-size:38rpx;line-height:1.9}.lang-bo .hit-name,.lang-bo .hit-meta,.lang-bo .label-hint{line-height:2}
+.label-page { padding: 24rpx 28rpx calc(56rpx + env(safe-area-inset-bottom)); }
+.label-hero { padding: 6rpx 4rpx 20rpx; }
+.label-hero-name { margin-top: 8rpx; color: var(--yb-text); font-size: 38rpx; font-weight: 750; line-height: 1.35; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.label-hint { padding: 32rpx 26rpx; border: 1rpx solid var(--yb-border); border-radius: 26rpx; background: var(--yb-glass); box-shadow: var(--yb-card-shadow); color: var(--yb-text-3); font-size: 25rpx; line-height: 1.75; text-align: center; margin: 18rpx 0; }
+.label-tier { margin: 16rpx 0; padding: 18rpx 22rpx; border: 1rpx solid var(--yb-chip-on-border); border-radius: 22rpx; background: var(--yb-primary-soft); color: var(--yb-primary); font-size: 24rpx; line-height: 1.7; }
+.browse-labels { margin-top: 24rpx; }
+.browse-labels::after { border: 0; }
+.lang-bo .label-hero-name { font-size: 36rpx; line-height: 1.85; }
+.lang-bo .label-hint { line-height: 1.9; }
 </style>

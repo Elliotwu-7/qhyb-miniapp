@@ -26,6 +26,7 @@ import {
 import { formatMemberSince, memberFromCheckin, nextHint, type MemberInfo } from '../../lib/member'
 import { levelLabel } from '../../lib/price'
 import { applyChrome, themeMode } from '../../lib/theme'
+import { syncTabBar } from '../../lib/tabbar'
 import type { HospitalLevel } from '../../lib/types'
 
 const levels: HospitalLevel[] = ['L3', 'L2', 'L1']
@@ -82,6 +83,7 @@ function goAbout() {
 
 function onLanguage(next: AppLocale) {
   setLocale(next, 'pages/me/me')
+  syncTabBar(1)
 }
 
 async function onCheckin() {
@@ -199,6 +201,7 @@ onLoad(() => {
 
 onShow(() => {
   applyChrome()
+  syncTabBar(1)
   // Refresh when returning to this tab: check-ins roll over at midnight and
   // administrators can change quota settings while the app remains open.
   if (registered.value && !sessionBusy.value) {

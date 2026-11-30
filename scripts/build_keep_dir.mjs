@@ -3,12 +3,14 @@
 // 表现为改了代码却看不到变化、详情页空白。这里先把内容清空（目录本身保留，
 // 监听不丢），再调 uni build。vite 的 emptyDir 只删内容、不删 outDir 根目录。
 import { spawnSync } from "node:child_process";
-import { readdirSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "dist", "build", "mp-weixin");
+const customTabBarSrc = path.join(root, "src", "custom-tab-bar");
+const customTabBarDest = path.join(outDir, "custom-tab-bar");
 
 try {
   if (statSync(outDir).isDirectory()) {
@@ -26,4 +28,7 @@ const result = spawnSync(process.execPath, [uniCli, "build", "-p", "mp-weixin", 
   stdio: "inherit",
   env: { ...process.env, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ""}` },
 });
+if ((result.status ?? 1) === 0 && existsSync(customTabBarSrc)) {
+  cpSync(customTabBarSrc, customTabBarDest, { recursive: true, force: true });
+}
 process.exit(result.status ?? 1);

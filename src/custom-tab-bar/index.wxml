@@ -1,0 +1,17 @@
+<view wx:if="{{!hidden}}" class="glass-dock-wrap {{dark ? 'is-dark' : ''}}">
+  <view class="glass-dock">
+    <view
+      wx:for="{{list}}"
+      wx:key="pagePath"
+      class="dock-item {{selected === index ? 'is-on' : ''}}"
+      data-path="{{item.pagePath}}"
+      data-index="{{index}}"
+      hover-class="is-press"
+      hover-stay-time="70"
+      bindtap="switchTab"
+    >
+      <view class="dock-ico dock-ico--{{item.icon}}" />
+      <text class="dock-label">{{item.text}}</text>
+    </view>
+  </view>
+</view>

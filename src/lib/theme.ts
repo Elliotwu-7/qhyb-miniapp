@@ -68,6 +68,12 @@ export function applyChrome(mode = themeMode.value) {
   applyLocaleChrome()
   const route = currentRoute()
   if (!route || !TAB_ROUTES.has(route)) return
+  callChrome(() => {
+    const pages = getCurrentPages() as Array<{ getTabBar?: () => { setData?: (patch: Record<string, unknown>) => void } }>
+    const cur = pages[pages.length - 1]
+    const bar = cur && typeof cur.getTabBar === 'function' ? cur.getTabBar() : null
+    if (bar && typeof bar.setData === 'function') bar.setData({ dark })
+  })
   callChrome(() =>
     uni.setTabBarStyle({
       color: dark ? '#94a3b8' : '#64748b',

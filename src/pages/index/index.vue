@@ -28,6 +28,7 @@ import { catalogBar } from '../../lib/progress'
 import { routeValue } from '../../lib/route'
 import { takeHomeScope } from '../../lib/nav'
 import { applyChrome, themeMode } from '../../lib/theme'
+import { setTabBarHidden, syncTabBar } from '../../lib/tabbar'
 import { splitHighlight } from '../../lib/highlight'
 import { buildSuggestions, createSuperSearch, type SuggestRow } from '../../lib/super-search'
 import { refScopeClass, refScopeLabel } from '../../lib/refData'
@@ -781,6 +782,7 @@ function openFilters() {
   draftCategory.value = cat1.value
   uni.hideKeyboard()
   uni.hideTabBar({ animation: false, fail: () => undefined })
+  setTabBarHidden(true)
   filterOpen.value = true
 }
 
@@ -788,6 +790,7 @@ function closeFilters() {
   if (!filterOpen.value) return
   filterOpen.value = false
   uni.showTabBar({ animation: false, fail: () => undefined })
+  setTabBarHidden(false)
 }
 
 function resetDraftFilters() {
@@ -979,6 +982,7 @@ function retrySearch() {
 
 onShow(() => {
   applyChrome()
+  syncTabBar(0)
   refreshCatalogStatuses()
 })
 onHide(closeFilters)

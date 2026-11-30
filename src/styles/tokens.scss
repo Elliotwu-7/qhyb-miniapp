@@ -20,23 +20,30 @@ page {
   --yb-rose: #e11d48;
   --yb-rose-soft: #fff1f2;
 
-  /* Apple Health 清透画布：极轻柔的顶部环境光无缝过渡到干净微冷白底 */
-  --yb-bg: #f4f7fb;
+  /* Apple Health 真毛玻璃画布：柔和的多层环境光让上层磨砂玻璃呈现通透折射感 */
+  --yb-bg: #f5f7fa;
   --yb-bg-mesh:
-    radial-gradient(ellipse 92% 42% at 15% -6%, rgba(59, 130, 246, 0.13) 0%, rgba(59, 130, 246, 0) 68%),
-    radial-gradient(ellipse 76% 36% at 88% -4%, rgba(20, 184, 166, 0.1) 0%, rgba(20, 184, 166, 0) 66%),
-    linear-gradient(180deg, #eff4fc 0%, #f4f7fb 24%, #f5f7fa 100%);
+    radial-gradient(ellipse 95% 46% at 14% -4%, rgba(59, 130, 246, 0.18) 0%, rgba(59, 130, 246, 0) 66%),
+    radial-gradient(ellipse 80% 40% at 88% 4%, rgba(20, 184, 166, 0.14) 0%, rgba(20, 184, 166, 0) 64%),
+    radial-gradient(ellipse 72% 38% at 50% 82%, rgba(99, 102, 241, 0.08) 0%, rgba(99, 102, 241, 0) 68%),
+    linear-gradient(180deg, #ecf2fc 0%, #f3f6fb 36%, #f5f7fa 100%);
 
-  /* 玻璃与卡片材质 */
+  /* 玻璃与卡片材质（高透磨砂质感） */
   --yb-surface: #ffffff;
-  --yb-surface-subtle: #f8fafc;
-  --yb-glass: rgba(255, 255, 255, 0.92);
-  --yb-glass-strong: rgba(255, 255, 255, 0.97);
-  --yb-glass-border: rgba(255, 255, 255, 0.9);
-  --yb-border: rgba(15, 23, 42, 0.065);
-  --yb-border-strong: rgba(15, 23, 42, 0.11);
-  --yb-card-shadow: 0 6rpx 24rpx rgba(15, 23, 42, 0.045), 0 1rpx 3rpx rgba(15, 23, 42, 0.03);
-  --yb-card-shadow-hover: 0 12rpx 32rpx rgba(15, 23, 42, 0.075), 0 2rpx 6rpx rgba(15, 23, 42, 0.04);
+  --yb-surface-subtle: rgba(248, 250, 252, 0.72);
+  --yb-glass: rgba(255, 255, 255, 0.68);
+  --yb-glass-strong: rgba(255, 255, 255, 0.78);
+  --yb-glass-border: rgba(255, 255, 255, 0.88);
+  --yb-border: rgba(15, 23, 42, 0.075);
+  --yb-border-strong: rgba(15, 23, 42, 0.12);
+  --yb-card-shadow:
+    0 10rpx 30rpx rgba(15, 23, 42, 0.055),
+    0 2rpx 6rpx rgba(15, 23, 42, 0.03),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.9);
+  --yb-card-shadow-hover:
+    0 14rpx 36rpx rgba(15, 23, 42, 0.08),
+    0 2rpx 8rpx rgba(15, 23, 42, 0.04),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.95);
 
   /* 文字层次 */
   --yb-text: #0f172a;
@@ -78,9 +85,12 @@ page {
   --yb-future: #2563eb;
 
   /* 搜索框专用 */
-  --yb-search-bg: rgba(255, 255, 255, 0.96);
-  --yb-search-border: rgba(37, 99, 235, 0.12);
-  --yb-search-shadow: 0 12rpx 38rpx rgba(15, 23, 42, 0.06), 0 2rpx 8rpx rgba(37, 99, 235, 0.04);
+  --yb-search-bg: rgba(255, 255, 255, 0.72);
+  --yb-search-border: rgba(255, 255, 255, 0.9);
+  --yb-search-shadow:
+    0 16rpx 46rpx rgba(15, 23, 42, 0.08),
+    0 2rpx 10rpx rgba(37, 99, 235, 0.06),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.95);
   --yb-search-focus-border: rgba(37, 99, 235, 0.42);
   --yb-search-focus-shadow: 0 16rpx 46rpx rgba(37, 99, 235, 0.14), 0 0 0 6rpx rgba(37, 99, 235, 0.08);
   --yb-icon-muted: #64748b;
@@ -176,19 +186,24 @@ page.theme-dark,
 
   --yb-bg: #0b111e;
   --yb-bg-mesh:
-    radial-gradient(ellipse 92% 42% at 15% -6%, rgba(59, 130, 246, 0.18) 0%, rgba(59, 130, 246, 0) 68%),
-    radial-gradient(ellipse 76% 36% at 88% -4%, rgba(20, 184, 166, 0.13) 0%, rgba(20, 184, 166, 0) 66%),
-    linear-gradient(180deg, #0f172a 0%, #0b111e 28%, #0b111e 100%);
+    radial-gradient(ellipse 95% 46% at 14% -4%, rgba(59, 130, 246, 0.24) 0%, rgba(59, 130, 246, 0) 66%),
+    radial-gradient(ellipse 80% 40% at 88% 4%, rgba(20, 184, 166, 0.17) 0%, rgba(20, 184, 166, 0) 64%),
+    radial-gradient(ellipse 72% 38% at 50% 82%, rgba(99, 102, 241, 0.12) 0%, rgba(99, 102, 241, 0) 68%),
+    linear-gradient(180deg, #0f172a 0%, #0b111e 34%, #0b111e 100%);
 
   --yb-surface: #141c2e;
-  --yb-surface-subtle: #111827;
-  --yb-glass: rgba(20, 28, 46, 0.88);
-  --yb-glass-strong: rgba(24, 34, 56, 0.94);
-  --yb-glass-border: rgba(148, 163, 184, 0.16);
-  --yb-border: rgba(148, 163, 184, 0.14);
-  --yb-border-strong: rgba(148, 163, 184, 0.24);
-  --yb-card-shadow: 0 10rpx 28rpx rgba(0, 0, 0, 0.28);
-  --yb-card-shadow-hover: 0 14rpx 36rpx rgba(0, 0, 0, 0.36);
+  --yb-surface-subtle: rgba(17, 24, 39, 0.72);
+  --yb-glass: rgba(20, 28, 46, 0.66);
+  --yb-glass-strong: rgba(24, 34, 56, 0.78);
+  --yb-glass-border: rgba(148, 163, 184, 0.22);
+  --yb-border: rgba(148, 163, 184, 0.16);
+  --yb-border-strong: rgba(148, 163, 184, 0.26);
+  --yb-card-shadow:
+    0 12rpx 32rpx rgba(0, 0, 0, 0.34),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.08);
+  --yb-card-shadow-hover:
+    0 16rpx 40rpx rgba(0, 0, 0, 0.42),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.12);
 
   --yb-text: #f1f5f9;
   --yb-text-2: #cbd5e1;
@@ -223,9 +238,11 @@ page.theme-dark,
   --yb-now-strong: #6ee7b7;
   --yb-future: #60a5fa;
 
-  --yb-search-bg: rgba(22, 31, 50, 0.94);
-  --yb-search-border: rgba(148, 163, 184, 0.2);
-  --yb-search-shadow: 0 12rpx 38rpx rgba(0, 0, 0, 0.34);
+  --yb-search-bg: rgba(20, 29, 48, 0.7);
+  --yb-search-border: rgba(148, 163, 184, 0.24);
+  --yb-search-shadow:
+    0 16rpx 46rpx rgba(0, 0, 0, 0.4),
+    inset 0 1rpx 0 rgba(255, 255, 255, 0.08);
   --yb-search-focus-border: rgba(96, 165, 250, 0.52);
   --yb-search-focus-shadow: 0 16rpx 46rpx rgba(37, 99, 235, 0.26), 0 0 0 6rpx rgba(59, 130, 246, 0.16);
   --yb-icon-muted: #94a3b8;

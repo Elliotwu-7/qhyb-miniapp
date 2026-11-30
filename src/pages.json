@@ -117,6 +117,7 @@
     }
   },
   "tabBar": {
+    "custom": true,
     "color": "#64748b",
     "selectedColor": "#2563eb",
     "backgroundColor": "#F5F7FA",

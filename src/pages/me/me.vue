@@ -4,7 +4,6 @@ import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/un
 import LocalApiBadge from '../../components/LocalApiBadge.vue'
 import SiteFoot from '../../components/SiteFoot.vue'
 import YbIcon from '../../components/YbIcon.vue'
-import { avatarSrc } from '../../lib/api'
 import { failMessage } from '../../lib/fail'
 import { ensureTibetanFont } from '../../lib/font'
 import { locale, localeClass, setLocale, t, type AppLocale } from '../../lib/i18n'
@@ -70,7 +69,6 @@ const remaining = computed(() => unlimited.value ? t('me.unlimited') : quota.val
 const adUnit = computed(() => profile.value?.ads?.rewarded?.unitId || '')
 const adBonus = computed(() => Number(quota.value?.adBonus) || 0)
 const showAdButton = computed(() => !unlimited.value && Boolean(adUnit.value) && adBonus.value > 0)
-const avatarUrl = computed(() => avatarSrc(profile.value?.avatar) || '/static/avatar-default.png')
 const displayName = computed(() => profile.value?.nickname || member.value.label)
 
 function goLogin() {
@@ -227,7 +225,6 @@ onShareTimeline(() => ({
     <LocalApiBadge />
     <view v-if="!registered" class="member-card yb-in is-guest">
       <view class="member-head">
-        <image class="member-logo" src="/static/avatar-default.png" mode="aspectFill" />
         <view class="member-meta">
           <view class="member-name">{{ t('me.guest') }}</view>
           <view class="member-sub">{{ t('me.guestSub') }}</view>
@@ -244,7 +241,6 @@ onShareTimeline(() => ({
 
     <view v-if="registered" class="member-card yb-in" :class="cardClass">
       <view class="member-head">
-        <image class="member-logo" :src="avatarUrl" mode="aspectFill" />
         <view class="member-meta">
           <view class="member-name">{{ displayName }}</view>
           <view class="member-sub">{{ member.label }}<text v-if="sinceText"> · {{ sinceText }}</text></view>

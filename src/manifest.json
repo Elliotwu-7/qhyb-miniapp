@@ -9,6 +9,7 @@
     "appid": "wx38caf724f6f31625",
     "lazyCodeLoading": "requiredComponents",
     "darkmode": true,
+    "resizable": true,
     "setting": {
       "urlCheck": true,
       "minified": true,

@@ -116,3 +116,41 @@
     box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.08);
   }
 }
+
+/* 折叠屏展开态 / 平板 / PC 微信：精致悬浮岛尺寸锁定 */
+@media (min-width: 680px) {
+  .glass-dock-wrap {
+    padding: 0 24px calc(18px + env(safe-area-inset-bottom));
+  }
+  .glass-dock {
+    max-width: 280px;
+    gap: 8px;
+    padding: 6px;
+    border-width: 1px;
+  }
+  .dock-item {
+    height: 44px;
+    gap: 8px;
+  }
+  .dock-ico {
+    width: 20px;
+    height: 20px;
+  }
+  .dock-label {
+    font-size: 14px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dock-item {
+    cursor: pointer;
+  }
+  .dock-item:not(.is-on):hover {
+    background: rgba(15, 23, 42, 0.05);
+    color: #0f172a;
+  }
+  .glass-dock-wrap.is-dark .dock-item:not(.is-on):hover {
+    background: rgba(255, 255, 255, 0.07);
+    color: #f1f5f9;
+  }
+}

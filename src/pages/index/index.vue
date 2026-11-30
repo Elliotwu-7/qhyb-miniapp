@@ -16,10 +16,10 @@ import { failMessage } from '../../lib/fail'
 import { clearHistory, loadHistory, pushHistory, removeHistory, type HistoryEntry } from '../../lib/history'
 import { categoryLabel, drugKindText, hcKindText, localeClass, t } from '../../lib/i18n'
 import { buildHopIndex, fetchItemDetail, prefetchDetail } from '../../lib/data'
-import { levelLabel } from '../../lib/price'
+import { drawerPrice, levelLabel } from '../../lib/price'
 import { resolveCurrentHits, searchDirectory, type SearchScope, type DrugFilter, type ConsumableFilter } from '../../lib/search'
 import { enableShare, shareQuery } from '../../lib/share'
-import { isCurrentlyChargeable, isUpcoming, isUpcomingExecute } from '../../lib/status'
+import { isCurrentlyChargeable, isUpcoming, isUpcomingExecute, priceByLevel } from '../../lib/status'
 import { mpCatalogSearch, mpNhcSpec, mpPharmacopoeia, type CatalogSearchCounts, type KgSymptomLab, type NhcSpecHit, type PharmaEntry, type PharmacopoeiaHit, type QuotaInfo, type RefItem } from '../../lib/api'
 import { specAsSearchItem } from '../../lib/nhcSpec'
 import { applyProfile, consumeQuery, hospitalLevel, profile, registered, restoreSession, sessionBusy, setHospitalLevel } from '../../lib/session'
@@ -78,15 +78,24 @@ const warnings = ref<string[]>([])
 const catalogBusy = ref(false)
 const searching = ref(false)
 const wideViewport = ref(false)
-function updateWideViewport() {
+function updateWideViewport(widthOverride?: number) {
   try {
-    wideViewport.value = Math.max(
-      Number(typeof uni.getSystemInfoSync === 'function' ? uni.getSystemInfoSync().windowWidth : 0) || 0,
-      Number(typeof window !== 'undefined' ? window.innerWidth : 0) || 0,
-    ) >= 1024
+    const w = typeof widthOverride === 'number' && widthOverride > 0
+      ? widthOverride
+      : Math.max(
+          Number(typeof uni.getSystemInfoSync === 'function' ? uni.getSystemInfoSync().windowWidth : 0) || 0,
+          Number(typeof window !== 'undefined' ? window.innerWidth : 0) || 0,
+        )
+    wideViewport.value = w >= 1024
   } catch {
     wideViewport.value = typeof window !== 'undefined' && Number(window.innerWidth) >= 1024
   }
+}
+function onUniWindowResize(res: { size?: { windowWidth?: number } }) {
+  updateWideViewport(res?.size?.windowWidth)
+}
+function onDomWindowResize() {
+  updateWideViewport()
 }
 const selectedItem = shallowRef<SearchItem | null>(null)
 const selectedDetail = shallowRef<Awaited<ReturnType<typeof fetchItemDetail>> | null>(null)
@@ -870,7 +879,18 @@ function openCard(item: SearchItem) {
   })
 }
 function openSelectedDetail() {
-  if (selectedItem.value) openDetail(selectedItem.value)
+  const cur = selectedItem.value
+  if (!cur) return
+  if (isSpec(cur)) openSpec(cur.code)
+  else openDetail(cur)
+}
+function copySelectedCode() {
+  const cur = selectedItem.value
+  if (!cur) return
+  uni.setClipboardData({
+    data: isDrug(cur) ? cur.name : cur.code || cur.name,
+    success: () => uni.showToast({ title: isDrug(cur) ? t('detail.copiedName') : t('detail.copiedCode'), icon: 'success' }),
+  })
 }
 function clearSelected() {
   selectedRequest += 1
@@ -992,12 +1012,16 @@ onUnload(() => {
   clearTimeout(listFreshTimer)
   clearTimeout(specFreshTimer)
   clearTimeout(blurTimer)
+  if (typeof uni.offWindowResize === 'function') uni.offWindowResize(onUniWindowResize)
+  if (typeof window !== 'undefined') window.removeEventListener('resize', onDomWindowResize)
 })
 
 onLoad((query) => {
   applyChrome()
   enableShare()
   updateWideViewport()
+  if (typeof uni.onWindowResize === 'function') uni.onWindowResize(onUniWindowResize)
+  if (typeof window !== 'undefined') window.addEventListener('resize', onDomWindowResize)
   applySharedQuery(routeValue(query?.q))
   const sharedScope = routeValue(query?.scope)
   if (sharedScope === 'drug' || sharedScope === 'service') {
@@ -1657,6 +1681,26 @@ onShareTimeline(() => ({
             </view>
             <view v-if="selectedLoading" class="wide-preview-loading"><LoadingBar inline /></view>
             <template v-else>
+              <view v-if="!isDrug(selectedItem) && !isConsumable(selectedItem) && !isSpec(selectedItem)" class="wide-preview-matrix">
+                <view
+                  v-for="lv in levels"
+                  :key="lv"
+                  class="wide-preview-tier"
+                  :class="{ 'is-on': hospitalLevel === lv }"
+                  @click="switchLevel(lv)"
+                >
+                  <text class="wide-preview-tier-lv">{{ levelLabel(lv) }}</text>
+                  <text class="wide-preview-tier-val">{{ drawerPrice(priceByLevel(selectedItem, lv), selectedDetail?.priceNote || '') }}</text>
+                </view>
+              </view>
+              <view v-else-if="isConsumable(selectedItem)" class="wide-preview-price">
+                <text>{{ t('detail.livePrice') }}</text>
+                <text>{{ selectedItem.hcPrice || t('hc.card.noPrice') }}</text>
+              </view>
+              <view v-if="selectedDetail?.priceNote" class="wide-preview-block">
+                <text class="wide-preview-label">{{ t('guide.priceNote') }}</text>
+                <text>{{ ct(selectedDetail.priceNote) }}</text>
+              </view>
               <view v-if="selectedItem.remark" class="wide-preview-block">
                 <text class="wide-preview-label">{{ t('detail.remark') }}</text>
                 <text>{{ ct(selectedItem.remark) }}</text>
@@ -1665,13 +1709,11 @@ onShareTimeline(() => ({
                 <text class="wide-preview-label">{{ t('detail.priceComposition') }}</text>
                 <text>{{ ct(selectedDetail.composition) }}</text>
               </view>
-              <view class="wide-preview-price">
-                <text>{{ t('detail.livePrice') }}</text>
-                <text v-if="isConsumable(selectedItem)">{{ selectedItem.hcPrice || t('hc.card.noPrice') }}</text>
-                <text v-else>{{ selectedItem.priceL3 || '—' }}</text>
-              </view>
             </template>
-            <button class="yb-btn wide-preview-action" hover-class="is-press" @click="openSelectedDetail">{{ t('graph.open') }}</button>
+            <view class="wide-preview-actions">
+              <button class="yb-btn is-ghost wide-preview-action" hover-class="is-press" @click="copySelectedCode">{{ isDrug(selectedItem) ? t('detail.copyName') : t('detail.copyCode') }}</button>
+              <button class="yb-btn wide-preview-action" hover-class="is-press" @click="openSelectedDetail">{{ t('graph.open') }}</button>
+            </view>
           </view>
           <view v-else-if="wideViewport" class="wide-preview-empty">
             <view class="wide-preview-empty-mark"><YbIcon name="search" :size="28" /></view>
@@ -2608,11 +2650,145 @@ onShareTimeline(() => ({
 .spec-note { margin: 0 0 18rpx; padding: 0 6rpx; font-size: 22rpx; }
 
 @media (min-width: 751px) {
+  /* 折叠屏展开态 / 平板：稳定 px 标尺，拒绝 rpx 膨胀 */
+  .home-topbar {
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 4px 0 8px;
+  }
+  .top-ver-pill {
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+  .top-ver-dot {
+    width: 7px;
+    height: 7px;
+  }
+  .mini-lv-opt {
+    padding: 4px 12px;
+    font-size: 12px;
+  }
+  .top-login-pill {
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+  .hero-stage {
+    padding-top: 8vh;
+  }
+  .hero-stage.is-lifted {
+    padding-top: 16px;
+  }
+  .brand-center {
+    margin-bottom: 24px;
+  }
+  .center-logo {
+    width: 76px;
+    height: 76px;
+    padding: 7px;
+    border-radius: 22px;
+  }
+  .center-title {
+    margin-top: 14px;
+    font-size: 32px;
+  }
+  .center-sub {
+    margin-top: 8px;
+    font-size: 14px;
+  }
+  .mega-search-wrap {
+    max-width: 740px;
+  }
+  .mega-search-wrap.is-work {
+    max-width: 1120px;
+  }
+  .mega-search {
+    padding: 12px 14px 12px 20px;
+    border-radius: 26px;
+    border-width: 1px;
+  }
+  .mega-input-row {
+    min-height: 52px;
+    gap: 10px;
+  }
+  .mega-input {
+    height: 48px;
+    font-size: 17px;
+  }
+  .mega-foot-row {
+    margin-top: 8px;
+    padding-top: 10px;
+    gap: 10px;
+  }
+  .mode-pills {
+    gap: 6px;
+  }
+  .mode-pill {
+    padding: 6px 13px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .mega-submit {
+    min-height: 40px;
+    padding: 0 20px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  .suggest-dropdown {
+    margin-top: 8px;
+    border-radius: 20px;
+    padding: 4px 0;
+  }
+  .suggest-row {
+    padding: 12px 18px;
+    gap: 12px;
+  }
+  .suggest-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .suggest-title {
+    font-size: 15px;
+  }
+  .suggest-sub {
+    font-size: 12px;
+  }
+  .suggest-badge {
+    padding: 3px 9px;
+    font-size: 11px;
+  }
+  .quiet-block {
+    max-width: 740px;
+    margin-top: 20px;
+  }
+  .quiet-label,
+  .quiet-action {
+    font-size: 12px;
+  }
+  .starter-chips {
+    gap: 8px;
+  }
+  .quiet-chip {
+    padding: 6px 14px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .quiet-chip.is-his {
+    padding: 5px 8px 5px 14px;
+  }
+  .starter-tag {
+    font-size: 11px;
+  }
+  .dock-section {
+    margin-top: 32px;
+  }
   .dock-scroll,
   .omni-tabs-scroll {
     width: 100%;
-    margin-left: 0;
-    margin-right: 0;
+    max-width: 1120px;
+    margin-left: auto;
+    margin-right: auto;
   }
   .dock-track,
   .omni-tabs {
@@ -2623,6 +2799,130 @@ onShareTimeline(() => ({
     display: flex;
     justify-content: center;
     flex-wrap: wrap;
+    width: 100%;
+    gap: 10px;
+  }
+  .dock-pill {
+    padding: 8px 16px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .catalog-footnote {
+    margin-top: 16px;
+    font-size: 12px;
+  }
+  /* 工作台维度条、等级条、专属卡片双列网格 */
+  .omni-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 8px;
+  }
+  .omni-tab {
+    padding: 7px 14px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .omni-tab-cnt {
+    padding: 1px 7px;
+    font-size: 11px;
+  }
+  .quick-level-bar {
+    margin: 4px 0 12px;
+  }
+  .quick-level-label {
+    font-size: 13px;
+  }
+  .quick-level-pill {
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+  .omni-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .omni-item-card {
+    padding: 16px 18px;
+    border-radius: 18px;
+  }
+  .omni-item-name {
+    font-size: 15px;
+  }
+  .omni-item-meta {
+    font-size: 12px;
+  }
+  .omni-item-preview {
+    font-size: 13px;
+  }
+  .agg-card {
+    padding: 18px 20px 14px;
+    border-radius: 20px;
+    margin-bottom: 16px;
+  }
+  .agg-title {
+    font-size: 15px;
+  }
+  .agg-row-name {
+    font-size: 14px;
+  }
+  .agg-row-meta {
+    font-size: 12px;
+  }
+  .agg-more {
+    font-size: 13px;
+  }
+  .search-submit {
+    min-height: 40px;
+    padding: 0 18px;
+    font-size: 14px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .mega-search-wrap.is-work,
+  .omni-tabs-scroll,
+  .top-bar {
+    max-width: 1200px;
+  }
+  .hero-stage {
+    padding-top: 10vh;
+  }
+  .center-title {
+    font-size: 36px;
+  }
+  /* 电脑端右侧开启详情预览栏，左侧专属 Tab 保持清爽单列 */
+  .search-main-column .omni-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .suggest-row:hover {
+    background: var(--yb-primary-soft);
+  }
+  .quiet-chip:hover,
+  .dock-pill:hover,
+  .omni-item-card:hover {
+    border-color: var(--yb-chip-on-border);
+    background: var(--yb-glass-strong);
+    color: var(--yb-primary);
+    transform: translateY(-1px);
+  }
+  .mode-pill:not(.is-on):hover,
+  .omni-tab:not(.is-on):hover {
+    background: var(--yb-level-track);
+    color: var(--yb-text);
+  }
+  .agg-row:hover {
+    background: var(--yb-surface-subtle);
+    border-radius: 12px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-left: -10px;
+    margin-right: -10px;
   }
 }
 </style>

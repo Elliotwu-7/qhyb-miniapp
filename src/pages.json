@@ -144,7 +144,7 @@
     "navigationBarBackgroundColor": "#EFF4FC",
     "backgroundColor": "#F5F7FA",
     "pageOrientation": "auto",
-    "rpxCalcMaxDeviceWidth": 960,
+    "rpxCalcMaxDeviceWidth": 480,
     "rpxCalcBaseDeviceWidth": 375,
     "rpxCalcIncludeWidth": 750
   }

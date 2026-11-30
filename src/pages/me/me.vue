@@ -223,130 +223,136 @@ onShareTimeline(() => ({
 <template>
   <view class="yb-page me-page wide-data-page" :class="[{ 'theme-dark': themeMode === 'dark' }, localeClass]">
     <LocalApiBadge />
-    <view v-if="!registered" class="member-card yb-in is-guest">
-      <view class="member-head">
-        <view class="member-meta">
-          <view class="member-name">{{ t('me.guest') }}</view>
-          <view class="member-sub">{{ t('me.guestSub') }}</view>
+    <view class="me-grid">
+      <view class="me-col-left">
+        <view v-if="!registered" class="member-card yb-in is-guest">
+          <view class="member-head">
+            <view class="member-meta">
+              <view class="member-name">{{ t('me.guest') }}</view>
+              <view class="member-sub">{{ t('me.guestSub') }}</view>
+            </view>
+          </view>
+          <view
+            class="yb-btn"
+            role="button"
+            hover-class="is-press"
+            :hover-stay-time="80"
+            @click="goLogin"
+          >{{ t('me.freeLogin') }}</view>
+        </view>
+
+        <view v-if="registered" class="member-card yb-in" :class="cardClass">
+          <view class="member-head">
+            <view class="member-meta">
+              <view class="member-name">{{ displayName }}</view>
+              <view class="member-sub">{{ member.label }}<text v-if="sinceText"> · {{ sinceText }}</text></view>
+            </view>
+          </view>
+          <view class="member-stats">
+            <view class="stat">
+              <view class="n">{{ remaining }}</view>
+              <view class="k">{{ t('me.remaining') }}</view>
+            </view>
+            <view class="stat">
+              <view class="n">{{ profile?.checkinStreak || 0 }}</view>
+              <view class="k">{{ t('me.streak') }}</view>
+            </view>
+            <view class="stat">
+              <view class="n">{{ profile?.checkinTotal || 0 }}</view>
+              <view class="k">{{ t('me.days') }}</view>
+            </view>
+          </view>
+          <view class="member-bar">
+            <view class="fill" :style="{ width: progressPct + '%' }" />
+          </view>
+          <view class="member-hint">{{ hint }}<text v-if="quota && !unlimited"> · {{ t('me.todayQuota', { used: quota.dailyUsed, limit: quota.dailyLimit }) }}<text v-if="showAdButton"> · {{ t('me.adExtra', { count: quota.extra }) }}</text></text></view>
+        </view>
+
+        <view v-if="sessionError" class="warn">{{ sessionError }}</view>
+
+        <view v-if="registered" class="surface yb-in yb-in-2 me-actions">
+          <view
+            class="yb-btn"
+            role="button"
+            :aria-disabled="sessionBusy || checkinBusy || Boolean(profile?.checkedInToday)"
+            :aria-busy="checkinBusy"
+            :class="{ 'is-off': sessionBusy || checkinBusy || Boolean(profile?.checkedInToday) }"
+            hover-class="is-press"
+            :hover-stay-time="80"
+            @click="onCheckin"
+          >{{ checkinBusy ? t('common.loading') : profile?.checkedInToday ? t('me.checked') : t('me.checkNow') }}</view>
+          <view
+            v-if="showAdButton"
+            class="yb-btn is-ghost"
+            :class="{ 'is-off': adBusy || sessionBusy }"
+            hover-class="is-press"
+            :hover-stay-time="80"
+            @click="onWatchAd"
+          >{{ t('me.watchAd', { count: adBonus }) }}</view>
+        </view>
+
+        <view class="surface me-menu-card account-row yb-in yb-in-4">
+          <view class="menu-row" hover-class="is-press" :hover-stay-time="80" @click="goAbout">
+            <view class="menu-ico"><YbIcon name="info" :size="28" /></view>
+            <text class="menu-text">{{ t('me.about') }}</text>
+            <view class="menu-arrow"><YbIcon name="chevron-right" :size="26" /></view>
+          </view>
+          <view v-if="registered" class="menu-row" hover-class="is-press" :hover-stay-time="80" @click="onLogout">
+            <view class="menu-ico"><YbIcon name="user" :size="28" /></view>
+            <text class="menu-text">{{ t('me.logout') }}</text>
+            <view class="menu-arrow"><YbIcon name="chevron-right" :size="26" /></view>
+          </view>
+          <view v-if="registered" class="menu-row is-danger" hover-class="is-press" :hover-stay-time="80" @click="onCancel">
+            <view class="menu-ico is-danger"><YbIcon name="shield" :size="28" /></view>
+            <text class="menu-text">{{ t('me.cancel') }}</text>
+            <view class="menu-arrow"><YbIcon name="chevron-right" :size="26" /></view>
+          </view>
         </view>
       </view>
-      <view
-        class="yb-btn"
-        role="button"
-        hover-class="is-press"
-        :hover-stay-time="80"
-        @click="goLogin"
-      >{{ t('me.freeLogin') }}</view>
-    </view>
 
-    <view v-if="registered" class="member-card yb-in" :class="cardClass">
-      <view class="member-head">
-        <view class="member-meta">
-          <view class="member-name">{{ displayName }}</view>
-          <view class="member-sub">{{ member.label }}<text v-if="sinceText"> · {{ sinceText }}</text></view>
+      <view class="me-col-right">
+        <view class="surface yb-in yb-in-3 me-settings">
+          <view class="section-label">
+            <YbIcon name="building" :size="28" />
+            <text>{{ t('me.priceLevel') }}</text>
+          </view>
+          <view class="muted setting-note">{{ t('me.priceLevelNote') }}</view>
+          <view class="level-switch">
+            <view
+              v-for="lv in levels"
+              :key="lv"
+              class="opt"
+              role="button"
+              :aria-pressed="hospitalLevel === lv"
+              :class="{ 'is-on': hospitalLevel === lv }"
+              hover-class="is-press"
+              :hover-stay-time="80"
+              @click="onLevel(lv)"
+            >{{ levelLabel(lv) }}</view>
+          </view>
+          <view class="row">{{ t('me.currentLevel', { level: levelLabel(hospitalLevel) }) }}</view>
         </view>
-      </view>
-      <view class="member-stats">
-        <view class="stat">
-          <view class="n">{{ remaining }}</view>
-          <view class="k">{{ t('me.remaining') }}</view>
+
+        <view class="surface language-card yb-in yb-in-3 me-settings">
+          <view class="section-label">
+            <YbIcon name="sparkles" :size="28" />
+            <text>{{ t('language.title') }}</text>
+          </view>
+          <view class="muted setting-note">{{ t('language.note') }}</view>
+          <view class="language-switch">
+            <view
+              v-for="lang in languages"
+              :key="lang.value"
+              class="language-opt"
+              role="button"
+              :aria-pressed="locale === lang.value"
+              :class="{ 'is-on': locale === lang.value, 'is-tibetan': lang.value === 'bo' }"
+              hover-class="is-press"
+              :hover-stay-time="80"
+              @click="onLanguage(lang.value)"
+            >{{ lang.label }}</view>
+          </view>
         </view>
-        <view class="stat">
-          <view class="n">{{ profile?.checkinStreak || 0 }}</view>
-          <view class="k">{{ t('me.streak') }}</view>
-        </view>
-        <view class="stat">
-          <view class="n">{{ profile?.checkinTotal || 0 }}</view>
-          <view class="k">{{ t('me.days') }}</view>
-        </view>
-      </view>
-      <view class="member-bar">
-        <view class="fill" :style="{ width: progressPct + '%' }" />
-      </view>
-      <view class="member-hint">{{ hint }}<text v-if="quota && !unlimited"> · {{ t('me.todayQuota', { used: quota.dailyUsed, limit: quota.dailyLimit }) }}<text v-if="showAdButton"> · {{ t('me.adExtra', { count: quota.extra }) }}</text></text></view>
-    </view>
-
-    <view v-if="sessionError" class="warn">{{ sessionError }}</view>
-
-    <view v-if="registered" class="surface yb-in yb-in-2 me-actions">
-      <view
-        class="yb-btn"
-        role="button"
-        :aria-disabled="sessionBusy || checkinBusy || Boolean(profile?.checkedInToday)"
-        :aria-busy="checkinBusy"
-        :class="{ 'is-off': sessionBusy || checkinBusy || Boolean(profile?.checkedInToday) }"
-        hover-class="is-press"
-        :hover-stay-time="80"
-        @click="onCheckin"
-      >{{ checkinBusy ? t('common.loading') : profile?.checkedInToday ? t('me.checked') : t('me.checkNow') }}</view>
-      <view
-        v-if="showAdButton"
-        class="yb-btn is-ghost"
-        :class="{ 'is-off': adBusy || sessionBusy }"
-        hover-class="is-press"
-        :hover-stay-time="80"
-        @click="onWatchAd"
-      >{{ t('me.watchAd', { count: adBonus }) }}</view>
-    </view>
-
-    <view class="surface yb-in yb-in-3 me-settings">
-      <view class="section-label">
-        <YbIcon name="building" :size="28" />
-        <text>{{ t('me.priceLevel') }}</text>
-      </view>
-      <view class="muted setting-note">{{ t('me.priceLevelNote') }}</view>
-      <view class="level-switch">
-        <view
-          v-for="lv in levels"
-          :key="lv"
-          class="opt"
-          role="button"
-          :aria-pressed="hospitalLevel === lv"
-          :class="{ 'is-on': hospitalLevel === lv }"
-          hover-class="is-press"
-          :hover-stay-time="80"
-          @click="onLevel(lv)"
-        >{{ levelLabel(lv) }}</view>
-      </view>
-      <view class="row">{{ t('me.currentLevel', { level: levelLabel(hospitalLevel) }) }}</view>
-    </view>
-
-    <view class="surface language-card yb-in yb-in-3 me-settings">
-      <view class="section-label">
-        <YbIcon name="sparkles" :size="28" />
-        <text>{{ t('language.title') }}</text>
-      </view>
-      <view class="muted setting-note">{{ t('language.note') }}</view>
-      <view class="language-switch">
-        <view
-          v-for="lang in languages"
-          :key="lang.value"
-          class="language-opt"
-          role="button"
-          :aria-pressed="locale === lang.value"
-          :class="{ 'is-on': locale === lang.value, 'is-tibetan': lang.value === 'bo' }"
-          hover-class="is-press"
-          :hover-stay-time="80"
-          @click="onLanguage(lang.value)"
-        >{{ lang.label }}</view>
-      </view>
-    </view>
-
-    <view class="surface me-menu-card account-row yb-in yb-in-4">
-      <view class="menu-row" hover-class="is-press" :hover-stay-time="80" @click="goAbout">
-        <view class="menu-ico"><YbIcon name="info" :size="28" /></view>
-        <text class="menu-text">{{ t('me.about') }}</text>
-        <view class="menu-arrow"><YbIcon name="chevron-right" :size="26" /></view>
-      </view>
-      <view v-if="registered" class="menu-row" hover-class="is-press" :hover-stay-time="80" @click="onLogout">
-        <view class="menu-ico"><YbIcon name="user" :size="28" /></view>
-        <text class="menu-text">{{ t('me.logout') }}</text>
-        <view class="menu-arrow"><YbIcon name="chevron-right" :size="26" /></view>
-      </view>
-      <view v-if="registered" class="menu-row is-danger" hover-class="is-press" :hover-stay-time="80" @click="onCancel">
-        <view class="menu-ico is-danger"><YbIcon name="shield" :size="28" /></view>
-        <text class="menu-text">{{ t('me.cancel') }}</text>
-        <view class="menu-arrow"><YbIcon name="chevron-right" :size="26" /></view>
       </view>
     </view>
 
@@ -458,5 +464,75 @@ onShareTimeline(() => ({
   color: var(--yb-text-4);
   display: inline-flex;
   align-items: center;
+}
+
+@media (min-width: 751px) {
+  .me-grid {
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .me-col-left,
+  .me-col-right {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  .me-grid .member-card,
+  .me-grid .surface {
+    margin: 0;
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 22px;
+  }
+  .row,
+  .setting-note {
+    font-size: 13px;
+  }
+  .language-opt {
+    min-height: 44px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+  .me-menu-card {
+    padding: 4px 18px;
+  }
+  .menu-row {
+    min-height: 54px;
+    gap: 12px;
+    font-size: 15px;
+  }
+  .menu-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .me-grid {
+    max-width: 1080px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .language-opt:not(.is-on):hover {
+    border-color: var(--yb-chip-on-border);
+    color: var(--yb-primary);
+  }
+  .menu-row:hover {
+    color: var(--yb-primary);
+  }
+  .menu-row.is-danger:hover {
+    opacity: 0.85;
+  }
 }
 </style>

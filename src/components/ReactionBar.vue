@@ -335,4 +335,57 @@ async function send() {
   background: var(--yb-level-track);
   color: var(--yb-text-4);
 }
+
+@media (min-width: 751px) {
+  .react-prompt {
+    font-size: 14px;
+  }
+  .vote-seg {
+    padding: 3px;
+  }
+  .vote-opt {
+    min-width: 40px;
+    height: 34px;
+    padding: 0 11px;
+    gap: 5px;
+  }
+  .vote-div {
+    height: 16px;
+  }
+  .vote-num {
+    font-size: 12px;
+  }
+  .flag-pill {
+    height: 40px;
+    padding: 0 14px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .react-input {
+    min-height: 84px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    font-size: 14px;
+  }
+  .react-hint,
+  .react-err {
+    font-size: 12px;
+  }
+  .react-submit {
+    min-height: 36px;
+    padding: 0 18px;
+    font-size: 13px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vote-opt:not(.is-on):hover {
+    background: var(--yb-surface-subtle);
+    color: var(--yb-text);
+  }
+  .flag-pill:not(.is-on):hover {
+    border-color: var(--yb-chip-on-border);
+    color: var(--yb-primary);
+  }
+}
 </style>

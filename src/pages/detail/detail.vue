@@ -764,19 +764,45 @@ onShareTimeline(() => {
 
       <!-- 宽屏右侧悬浮栏 -->
       <view class="detail-side-rail">
-        <view class="detail-side-kicker">{{ t('detail.catalog') }}</view>
-        <view class="detail-side-title">{{ drug ? drugKindText(item.kind) : consumable ? hcKindText(item.hcKind) : categoryLabel(item.cat1) }}</view>
+        <view class="detail-side-top">
+          <text class="detail-side-kicker">{{ drug ? drugKindText(item.kind) : consumable ? hcKindText(item.hcKind) : categoryLabel(item.cat1) }}</text>
+          <text v-if="payTagClass" class="pay-pill" :class="payTagClass">{{ payLabel(drug ? item.payClass : (item.payType || item.payClass)) }}</text>
+        </view>
+        <view class="detail-side-title">{{ ctSoft(item.name) }}</view>
         <view class="detail-side-price" :class="{ 'is-dead': stopped }">
           {{ consumable ? (item.hcPrice || t('hc.card.noPrice')) : pending ? t('detail.notExecuted') : drawerPrice(stopped ? priceByLevel(item, hospitalLevel) : livePrice, note) }}
+          <text v-if="!drug && !consumable && !pending && item.unit" class="detail-side-unit">/{{ ct(item.unit) }}</text>
         </view>
-        <view v-if="item.code" class="detail-side-row"><text>{{ t('detail.itemCode') }}</text><text>{{ item.code }}</text></view>
+        <view v-if="!drug && !consumable && !pending" class="detail-side-levels">
+          <view
+            v-for="lv in levels"
+            :key="lv"
+            class="detail-side-lv"
+            :class="{ 'is-on': hospitalLevel === lv }"
+            @click="pickLevel(lv)"
+          >{{ levelLabel(lv) }}</view>
+        </view>
+        <view v-if="item.code" class="detail-side-row"><text>{{ t('detail.itemCode') }}</text><text class="is-mono">{{ item.code }}</text></view>
         <view v-if="item.unit" class="detail-side-row"><text>{{ t('detail.unit') }}</text><text>{{ ct(item.unit) }}</text></view>
         <view v-if="item.executeAt" class="detail-side-row"><text>{{ t('detail.executeAt') }}</text><text>{{ ct(item.executeAt) }}</text></view>
+        <view v-if="item.stopAt" class="detail-side-row"><text>{{ t('detail.stopAt') }}</text><text class="is-danger">{{ ct(item.stopAt) }}</text></view>
         <view class="detail-side-actions">
-          <view v-if="!drug && !consumable" class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="70" @click="openGuide">{{ t('guide.source') }}</view>
-          <view v-else-if="drug" class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="70" @click="openLabel">{{ t('label.title') }}</view>
-          <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="70" @click="openGraph">{{ t('detail.graph') }}</view>
-          <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="70" @click="copyCode">{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</view>
+          <view v-if="!drug && !consumable" class="yb-btn detail-side-btn" hover-class="is-press" :hover-stay-time="70" @click="openGuide">
+            <YbIcon name="layers" :size="20" />
+            <text>{{ t('guide.source') }}</text>
+          </view>
+          <view v-else-if="drug" class="yb-btn detail-side-btn" hover-class="is-press" :hover-stay-time="70" @click="openLabel">
+            <YbIcon name="file-text" :size="20" />
+            <text>{{ t('label.title') }}</text>
+          </view>
+          <view class="yb-btn is-ghost detail-side-btn" hover-class="is-press" :hover-stay-time="70" @click="openGraph">
+            <YbIcon name="network" :size="20" />
+            <text>{{ t('detail.graph') }}</text>
+          </view>
+          <view class="yb-btn is-ghost detail-side-btn" hover-class="is-press" :hover-stay-time="70" @click="copyCode">
+            <YbIcon name="copy" :size="20" />
+            <text>{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</text>
+          </view>
         </view>
       </view>
 
@@ -1920,11 +1946,99 @@ onShareTimeline(() => {
   display: none;
 }
 
+@media (min-width: 751px) {
+  /* 折叠屏展开态 / 平板：稳定 px 标尺 + 舒适阅读宽度 */
+  .detail-page > .drawer-block {
+    width: 100%;
+    max-width: 820px;
+    margin: 0 auto;
+    gap: 16px;
+  }
+  .detail-hero-card {
+    padding: 24px 26px 22px;
+    border-radius: 24px;
+  }
+  .detail-card {
+    padding: 20px 24px;
+    border-radius: 22px;
+  }
+  .detail-react-card {
+    padding: 16px 22px;
+  }
+  .detail-head-badges {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .detail-cat-pill,
+  .detail-code-pill {
+    padding: 4px 12px;
+    font-size: 12px;
+  }
+  .detail-title {
+    margin: 0 0 14px;
+    font-size: 24px;
+  }
+  .detail-title.fit-1 { font-size: 22px; }
+  .detail-title.fit-2 { font-size: 20px; }
+  .detail-title.fit-3 { font-size: 18px; }
+  .price-matrix {
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .price-cell {
+    padding: 14px 10px 12px;
+    border-radius: 16px;
+  }
+  .price-cell-lv { font-size: 12px; }
+  .price-cell-val { margin-top: 4px; font-size: 22px; }
+  .price-cell-unit { margin-top: 2px; font-size: 12px; }
+  .hero-meta-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 20px;
+    margin-top: 18px;
+    padding-top: 16px;
+  }
+  .hero-meta-item.is-wide { grid-column: auto; }
+  .hero-meta-k { font-size: 12px; }
+  .hero-meta-v { font-size: 14px; }
+  .detail-quick-dock { gap: 12px; }
+  .quick-btn {
+    min-height: 52px;
+    padding: 8px 14px;
+    border-radius: 16px;
+    gap: 10px;
+  }
+  .quick-ico { width: 32px; height: 32px; border-radius: 10px; }
+  .quick-label { font-size: 14px; }
+  .card-title { font-size: 15px; }
+  .card-head-link { font-size: 13px; }
+  .card-count-pill { padding: 2px 10px; font-size: 12px; }
+  .note-section { margin-top: 14px; padding-top: 14px; gap: 4px; }
+  .note-k { font-size: 12px; }
+  .note-v { font-size: 14px; line-height: 1.75; }
+  .note-sub { margin-top: 8px; font-size: 13px; }
+  .kg-chips { gap: 8px; margin-top: 12px; }
+  .kg-chip { min-height: 34px; padding: 5px 14px; font-size: 13px; }
+  .kg-tag { padding: 3px 10px; font-size: 11px; }
+  .kg-note { margin-top: 10px; font-size: 12px; }
+  .detail-spec { min-height: 54px; padding: 10px 0; }
+  .detail-spec-name { font-size: 14px; }
+  .detail-spec-meta { font-size: 12px; }
+  .pharma-link-row { margin-top: 10px; padding-top: 10px; font-size: 14px; }
+  .hc-price-value { font-size: 26px; }
+  .hc-row-main,
+  .audit-rule-name { font-size: 14px; }
+  .hc-row-side,
+  .audit-row { font-size: 13px; }
+}
+
 @media (min-width: 1024px) {
   .detail-page > .drawer-block {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
-    gap: 24px 32px;
+    grid-template-columns: minmax(0, 1fr) 336px;
+    max-width: 1120px;
+    gap: 18px 28px;
+    align-items: start;
   }
   .detail-page > .drawer-block > .drawer-head {
     grid-column: 1;
@@ -1932,13 +2046,13 @@ onShareTimeline(() => {
   .detail-page > .drawer-block > .detail-side-rail {
     display: block;
     grid-column: 2;
-    grid-row: 1 / span 6;
+    grid-row: 1 / span 10;
     align-self: start;
     position: sticky;
-    top: 20px;
+    top: 24px;
     padding: 22px;
     border: 1px solid var(--yb-glass-border);
-    border-radius: 26px;
+    border-radius: 24px;
     background: var(--yb-glass-strong);
     backdrop-filter: saturate(180%) blur(20px);
     -webkit-backdrop-filter: saturate(180%) blur(20px);
@@ -1950,13 +2064,123 @@ onShareTimeline(() => {
   .detail-quick-dock {
     display: none;
   }
-  .detail-side-kicker { color: var(--yb-text-3); font-size: 13px; }
-  .detail-side-title { margin-top: 6px; color: var(--yb-text); font-size: 20px; font-weight: 700; line-height: 1.35; }
-  .detail-side-price { margin: 18px 0; color: var(--yb-now-strong); font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; }
-  .detail-side-price.is-dead { color: var(--yb-text-3); }
-  .detail-side-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--yb-border); color: var(--yb-text-2); font-size: 13px; }
-  .detail-side-row text:last-child { color: var(--yb-text); text-align: right; overflow-wrap: anywhere; }
-  .detail-side-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
-  .detail-side-actions .yb-btn { width: 100%; box-sizing: border-box; }
+  .detail-side-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .detail-side-kicker {
+    color: var(--yb-primary);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .detail-side-title {
+    margin-top: 8px;
+    color: var(--yb-text);
+    font-size: 17px;
+    font-weight: 720;
+    line-height: 1.4;
+  }
+  .detail-side-price {
+    margin: 14px 0 12px;
+    color: var(--yb-now-strong);
+    font-size: 26px;
+    font-weight: 780;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .detail-side-price.is-dead {
+    color: var(--yb-text-3);
+    text-decoration: line-through;
+  }
+  .detail-side-unit {
+    margin-left: 4px;
+    color: var(--yb-text-4);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .detail-side-levels {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: 14px;
+    border-radius: 999px;
+    background: var(--yb-level-track);
+  }
+  .detail-side-lv {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    border-radius: 999px;
+    color: var(--yb-text-3);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+  .detail-side-lv.is-on {
+    background: var(--yb-surface);
+    color: var(--yb-primary);
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  }
+  .detail-side-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+    border-top: 1px solid var(--yb-border);
+    color: var(--yb-text-3);
+    font-size: 13px;
+  }
+  .detail-side-row text:last-child {
+    color: var(--yb-text);
+    font-weight: 550;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .detail-side-row text.is-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+  }
+  .detail-side-row text.is-danger {
+    color: var(--yb-danger);
+  }
+  .detail-side-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .detail-side-btn {
+    width: 100%;
+    min-height: 42px;
+    gap: 8px;
+    font-size: 14px;
+    box-sizing: border-box;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .price-cell:not(.is-on):hover,
+  .quick-btn:hover {
+    border-color: var(--yb-chip-on-border);
+    background: var(--yb-glass-strong);
+  }
+  .detail-code-pill:hover {
+    background: var(--yb-primary-soft);
+    color: var(--yb-primary);
+  }
+  .kg-chip:hover {
+    background: var(--yb-teal);
+    color: #ffffff;
+  }
+  .detail-spec:hover,
+  .pharma-link-row:hover {
+    color: var(--yb-primary);
+  }
 }
 </style>

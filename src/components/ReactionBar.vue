@@ -3,6 +3,7 @@ import { onUnmounted, ref, watch } from 'vue'
 import { mpFeedback, mpVote } from '../lib/api'
 import { t } from '../lib/i18n'
 import type { SearchItem } from '../lib/types'
+import YbIcon from './YbIcon.vue'
 
 const props = defineProps<{ item: SearchItem }>()
 const CLIENT_KEY = 'qhyb.client'
@@ -44,8 +45,6 @@ async function vote(action: 'up' | 'down') {
   voting.value = true
   const next = mine.value === action ? '' : action
   const previous = { mine: mine.value, up: up.value, down: down.value }
-  // 声明摊在函数体一层：块里的 const 被压缩器改成短名后，微信降级 ES5 时
-  // 提升成 var，可能顶掉参数（见 README）。
   let data: Awaited<ReturnType<typeof mpVote>> | null = null
   up.value += action === 'up' ? (next ? 1 : -1) : mine.value === 'up' ? -1 : 0
   down.value += action === 'down' ? (next ? 1 : -1) : mine.value === 'down' ? -1 : 0
@@ -103,126 +102,237 @@ async function send() {
 </script>
 
 <template>
-  <!-- 点下面的胶囊别把整张卡片一起按下去：hover-stop-propagation 挡掉祖先的点击态。 -->
-  <view class="react-bar" :hover-stop-propagation="true" @click.stop>
-    <view class="react-btn" :class="{ 'is-on': mine === 'up' }" role="button" :aria-label="t('react.up')" :aria-pressed="mine === 'up'" :aria-disabled="voting" hover-class="is-press" :hover-stay-time="80" @click="vote('up')">
-      <text class="react-label">{{ t('react.up') }}</text><text v-if="up" class="react-count">{{ up }}</text>
+  <view class="react-wrap" :hover-stop-propagation="true" @click.stop>
+    <view class="react-row">
+      <text class="react-prompt">本条信息是否准确？</text>
+      <view class="react-actions">
+        <view class="vote-seg">
+          <view
+            class="vote-opt is-up"
+            :class="{ 'is-on': mine === 'up' }"
+            role="button"
+            :aria-label="t('react.up')"
+            :aria-pressed="mine === 'up'"
+            :aria-disabled="voting"
+            hover-class="is-press"
+            :hover-stay-time="70"
+            @click="vote('up')"
+          >
+            <YbIcon name="thumb-up" :size="26" />
+            <text v-if="up" class="vote-num">{{ up }}</text>
+          </view>
+          <view class="vote-div" />
+          <view
+            class="vote-opt is-down"
+            :class="{ 'is-on': mine === 'down' }"
+            role="button"
+            :aria-label="t('react.down')"
+            :aria-pressed="mine === 'down'"
+            :aria-disabled="voting"
+            hover-class="is-press"
+            :hover-stay-time="70"
+            @click="vote('down')"
+          >
+            <YbIcon name="thumb-down" :size="26" />
+            <text v-if="down" class="vote-num">{{ down }}</text>
+          </view>
+        </view>
+
+        <view
+          class="flag-pill"
+          :class="{ 'is-on': open }"
+          role="button"
+          :aria-expanded="open"
+          hover-class="is-press"
+          :hover-stay-time="70"
+          @click="open = !open"
+        >
+          <YbIcon name="message" :size="24" />
+          <text>{{ t('react.flag') }}</text>
+        </view>
+      </view>
     </view>
-    <view class="react-btn" :class="{ 'is-on': mine === 'down' }" role="button" :aria-label="t('react.down')" :aria-pressed="mine === 'down'" :aria-disabled="voting" hover-class="is-press" :hover-stay-time="80" @click="vote('down')">
-      <text class="react-label">{{ t('react.down') }}</text><text v-if="down" class="react-count">{{ down }}</text>
-    </view>
-    <view class="react-btn is-flag" :class="{ 'is-on': open }" role="button" :aria-expanded="open" hover-class="is-press" :hover-stay-time="80" @click="open = !open">
-      <text class="react-label">{{ t('react.flag') }}</text>
-    </view>
-  </view>
-  <view v-if="open" class="react-box" :hover-stop-propagation="true" @click.stop>
-    <textarea v-model="text" class="react-text" maxlength="400" :disabled="sending" :placeholder="t('react.placeholder')" :aria-label="t('react.placeholder')" />
-    <view class="react-line">
-      <text v-if="note" class="react-note">{{ note }}</text>
-      <view class="react-hint">{{ t('react.hint') }}</view>
-      <view class="react-send" role="button" :aria-disabled="sending || text.trim().length < 2" :aria-busy="sending" :class="{ 'is-off': sending || text.trim().length < 2 }" hover-class="is-press" :hover-stay-time="80" @click="send">{{ sending ? t('react.sending') : t('react.send') }}</view>
+
+    <view v-if="open" class="react-sheet">
+      <textarea
+        v-model="text"
+        class="react-input"
+        maxlength="400"
+        :disabled="sending"
+        :placeholder="t('react.placeholder')"
+        :aria-label="t('react.placeholder')"
+      />
+      <view class="react-foot">
+        <text v-if="note" class="react-err">{{ note }}</text>
+        <text v-else class="react-hint">{{ t('react.hint') }}</text>
+        <view
+          class="react-submit"
+          role="button"
+          :aria-disabled="sending || text.trim().length < 2"
+          :aria-busy="sending"
+          :class="{ 'is-off': sending || text.trim().length < 2 }"
+          hover-class="is-press"
+          :hover-stay-time="70"
+          @click="send"
+        >{{ sending ? t('react.sending') : t('react.send') }}</view>
+      </view>
     </view>
   </view>
 </template>
 
 <style lang="scss" scoped>
-/* 三个胶囊是卡片里唯一的小控件，得跟白卡片分得开：浅底 + 描边，别再裸着贴在上面。
-   左右 28rpx 跟 .result-main 的正文对齐，底部 26rpx 留出到卡片圆角的距离 —— 之前一点
-   内外边距都没有，胶囊直接压在卡片左、右、下三条边上。 */
-.react-bar {
+.react-wrap {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14rpx;
-  padding: 0 28rpx 26rpx;
+  flex-direction: column;
 }
-.react-btn {
+
+.react-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8rpx;
-  box-sizing: border-box;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 6rpx 22rpx;
-  border: 1rpx solid var(--yb-chip-border);
-  border-radius: 999rpx;
-  background: var(--yb-clear-bg);
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.react-prompt {
   color: var(--yb-text-3);
   font-size: 24rpx;
-  line-height: 1.3;
-  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.14s ease;
+  font-weight: 500;
 }
-.react-btn.is-press {
+
+.react-actions {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex: none;
+}
+
+.vote-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx;
+  border-radius: 999rpx;
+  background: var(--yb-level-track);
+  border: 1rpx solid var(--yb-border);
+}
+
+.vote-opt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  min-width: 68rpx;
+  height: 58rpx;
+  padding: 0 16rpx;
+  border-radius: 999rpx;
+  color: var(--yb-text-3);
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.vote-opt.is-press {
   transform: scale(0.92);
-  opacity: 0.9;
 }
-/* 选中态整颗填成主色，远看也认得出点过没有 */
-.react-btn.is-on {
-  border-color: var(--yb-primary);
-  background: var(--yb-primary);
-  color: var(--yb-btn-fg);
-  font-weight: 600;
+
+.vote-opt.is-up.is-on {
+  background: var(--yb-pay-a-bg);
+  color: var(--yb-pay-a-fg);
 }
-/* 点上的那一下让图标弹一弹，反馈才看得见 */
-.react-btn.is-on .react-icon {
-  animation: react-pop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+.vote-opt.is-down.is-on {
+  background: var(--yb-rose-soft);
+  color: var(--yb-rose);
 }
-.react-btn.is-flag.is-on .react-icon {
-  animation: react-nudge 0.34s ease;
+
+.vote-div {
+  width: 1rpx;
+  height: 24rpx;
+  background: var(--yb-border-strong);
 }
-@keyframes react-pop {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.42); }
-  100% { transform: scale(1); }
-}
-@keyframes react-nudge {
-  0% { transform: translateY(0); }
-  40% { transform: translateY(-5rpx); }
-  100% { transform: translateY(0); }
-}
-/* 反馈和点赞不是一回事，推到右边隔开，免得误点。 */
-.react-btn.is-flag { margin-left: auto; }
-.react-icon { font-size: 28rpx; line-height: 1; }
-/* 计数只有点过才出现，节点新建就播一次入场，不用为了动画再加状态 */
-.react-count {
+
+.vote-num {
   font-size: 22rpx;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.flag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  height: 66rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  background: var(--yb-surface-subtle);
+  border: 1rpx solid var(--yb-border);
+  color: var(--yb-text-2);
+  font-size: 23rpx;
   font-weight: 600;
-  animation: react-count-in 0.26s ease both;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
-@keyframes react-count-in {
-  0% { opacity: 0; transform: translateY(6rpx); }
-  100% { opacity: 0.9; transform: translateY(0); }
+
+.flag-pill.is-on {
+  background: var(--yb-primary-soft);
+  border-color: var(--yb-chip-on-border);
+  color: var(--yb-primary);
 }
-.react-box {
-  margin: 0 28rpx 26rpx;
-  padding: 20rpx;
-  border: 1rpx solid var(--yb-chip-border);
+
+.react-sheet {
+  margin-top: 18rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid var(--yb-border);
+}
+
+.react-input {
+  width: 100%;
+  min-height: 136rpx;
+  padding: 18rpx 20rpx;
+  box-sizing: border-box;
   border-radius: 20rpx;
-  background: var(--yb-clear-bg);
-  animation: react-box-in 0.22s ease both;
+  border: 1rpx solid var(--yb-border);
+  background: var(--yb-surface-subtle);
+  color: var(--yb-text);
+  font-size: 25rpx;
+  line-height: 1.55;
 }
-@keyframes react-box-in {
-  0% { opacity: 0; transform: translateY(-8rpx); }
-  100% { opacity: 1; transform: translateY(0); }
+
+.react-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin-top: 14rpx;
 }
-.react-text { width: 100%; min-height: 132rpx; padding: 18rpx; box-sizing: border-box; border: 1rpx solid var(--yb-border); border-radius: 14rpx; background: var(--yb-surface); color: var(--yb-text); font-size: 26rpx; line-height: 1.5; }
-.react-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12rpx; margin-top: 12rpx; }
-.react-note { color: var(--yb-soon-fg); font-size: 24rpx; }
-.react-hint { flex: 1; min-width: 0; color: var(--yb-text-3); font-size: 22rpx; }
-.react-send { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; padding: 10rpx 24rpx; border-radius: 999rpx; background: var(--yb-primary); color: var(--yb-btn-fg); font-size: 26rpx; line-height: 1.5; transition: background-color 0.18s ease, color 0.18s ease, transform 0.14s ease; }
-.react-send.is-off { background: var(--yb-level-track); color: var(--yb-text-3); }
-.react-send.is-press { transform: scale(0.94); }
-.react-send { min-width: 44px; }
-@media (min-width: 1024px) {
-  .react-btn { padding: 8px 18px; font-size: 14px; line-height: 1.5; }
-  .react-count { font-size: 12px; }
-  .react-send { padding: 8px 18px; font-size: 14px; line-height: 1.5; }
+
+.react-hint {
+  flex: 1;
+  min-width: 0;
+  color: var(--yb-text-4);
+  font-size: 21rpx;
+  line-height: 1.45;
 }
-@media (prefers-reduced-motion: reduce) {
-  .react-btn, .react-count, .react-box, .react-send {
-    animation: none !important;
-    transition: none !important;
-  }
+
+.react-err {
+  flex: 1;
+  min-width: 0;
+  color: var(--yb-danger);
+  font-size: 22rpx;
+}
+
+.react-submit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64rpx;
+  padding: 0 28rpx;
+  border-radius: 999rpx;
+  background: var(--yb-primary);
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 650;
+}
+
+.react-submit.is-off {
+  background: var(--yb-level-track);
+  color: var(--yb-text-4);
 }
 </style>

@@ -79,6 +79,13 @@ const requestedDrug = ref('')
 const catalogWarnings = ref(false)
 const mergeOpen = ref(false)
 const histOpen = ref(false)
+const specOpen = ref(false)
+const shownSpecConstituents = computed(() => {
+  const rows = specConstituents.value
+  if (specOpen.value || rows.length <= 5) return rows
+  return rows.slice(0, 4)
+})
+const specConstituentRest = computed(() => (specOpen.value ? 0 : Math.max(0, specConstituents.value.length - 4)))
 /** 本条目对应的技术规范（定价的上游）。多条时直接在本页列出，逐条进规范页。 */
 const specCodes = ref<string[]>([])
 const specRows = ref<NhcSpecItem[]>([])
@@ -136,6 +143,22 @@ const usageNote = computed(() => (item.value?.usageNote || '').trim())
 /** 超过 5 行才折起：短说明（如眼科类那条）直接看全，不摆一个没必要的「展开」。 */
 const usageLong = computed(() => usageNote.value.length > 180)
 const usageOpen = ref(false)
+const categoryPath = computed(() => {
+  if (!item.value) return ''
+  return [categoryLabel(item.value.cat1), ct(detail.value?.cat2), ct(detail.value?.cat3)].filter(Boolean).join(' / ')
+})
+const hasServiceNotes = computed(() => {
+  if (!item.value || drug.value || consumable.value) return false
+  return Boolean(
+    note.value
+    || detail.value?.composition
+    || detail.value?.consumables
+    || detail.value?.excluded
+    || item.value.remark
+    || usageNote.value
+    || item.value.mergeFrom.length,
+  )
+})
 
 /**
  * 挂网产品的价格口径。
@@ -609,30 +632,43 @@ onShareTimeline(() => {
     <HomePill />
     <LocalApiBadge />
     <ContentNotice />
-    <!-- 条目信息（名称、价格、关联网络）在目录里就是现成的，先画出来；
-         内涵和调价历史要另拉一个分片，由 GuideBlock 和下面的历史块各自显示载入中。
-         所以这里只挡「还没有条目」，不挡「详情分片还没到」——否则点一条要白等一个来回。 -->
-    <view v-if="!item && loading" class="muted pad">
-      {{ t('detail.loading') }}
+
+    <!-- 首屏加载 / 报错态 -->
+    <view v-if="!item && loading" class="detail-card state-card">
+      <text class="state-text">{{ t('detail.loading') }}</text>
       <LoadingBar :percent="catalogBar" />
     </view>
-    <view v-else-if="!item && error" class="muted pad">{{ error }}<button class="yb-btn is-ghost" @click="loadDetail">{{ t('audit.retry') }}</button></view>
+    <view v-else-if="!item && error" class="detail-card state-card">
+      <text class="state-text">{{ error }}</text>
+      <view class="yb-btn is-ghost state-retry" hover-class="is-press" :hover-stay-time="70" @click="loadDetail">{{ t('audit.retry') }}</view>
+    </view>
+
+    <!-- 主内容 -->
     <view v-else-if="item && (drug || guide || consumable)" class="drawer-block yb-in">
-      <!-- 条目预览先到而分片随后失败时，item 仍然存在；也要把错误放在详情页里，
-           否则原来的「仅 !item 显示 error」会让耗材正文悄悄变成空白。 -->
-      <view v-if="error || detailError || catalogWarnings" class="home-notice">{{ error || (detailError ? t('detail.loadFail') : t('audit.partialCatalog')) }}<button class="yb-btn is-ghost" :disabled="loading" @click="loadDetail">{{ t('audit.retry') }}</button></view>
+      <view v-if="error || detailError || catalogWarnings" class="home-notice detail-notice">
+        <text class="detail-notice-text">{{ error || (detailError ? t('detail.loadFail') : t('audit.partialCatalog')) }}</text>
+        <view class="detail-notice-btn" hover-class="is-press" :hover-stay-time="70" @click="loadDetail">{{ t('audit.retry') }}</view>
+      </view>
+
+      <!-- 1. Hero 磨砂主卡 -->
       <view class="drawer-head detail-hero-card">
         <view class="detail-head-badges">
           <text v-if="!drug && !consumable && item.cat1" class="detail-cat-pill">{{ categoryLabel(item.cat1) }}</text>
           <text v-else-if="drug && item.kind" class="detail-cat-pill">{{ drugKindText(item.kind) }}</text>
           <text v-else-if="consumable && item.hcKind" class="detail-cat-pill">{{ hcKindText(item.hcKind) }}</text>
           <text v-if="payTagClass" class="pay-pill" :class="payTagClass">{{ payLabel(drug ? item.payClass : (item.payType || item.payClass)) }}</text>
-          <view v-if="item.code" class="detail-code-pill" hover-class="is-press" :hover-stay-time="80" @click="copyCode">
+          <view v-if="item.code" class="detail-code-pill" hover-class="is-press" :hover-stay-time="70" @click="copyCode">
             <text>{{ item.code }}</text>
-            <YbIcon name="copy" :size="22" />
+            <YbIcon name="copy" :size="20" />
           </view>
         </view>
-        <view class="name" :class="[nameFit, { 'is-stopped': !drug && stopped }]"><text>{{ ctSoft(item.name) }}</text><text v-if="isLimitedDrug(item)" class="limit-badge">{{ t('common.limitedShort') }}</text></view>
+
+        <view class="name detail-title" :class="[nameFit, { 'is-stopped': !drug && stopped }]">
+          <text>{{ ctSoft(item.name) }}</text>
+          <text v-if="isLimitedDrug(item)" class="limit-badge">{{ t('common.limitedShort') }}</text>
+        </view>
+
+        <!-- 药品状态横幅 -->
         <template v-if="drug">
           <view v-if="item.paid === false" class="banner banner-stop">
             <text class="t">{{ item.kind === 'excluded' ? t('result.fundExcluded') : t('result.commercial') }}</text>
@@ -643,6 +679,8 @@ onShareTimeline(() => {
             <text class="s">{{ t('detail.specialManaged') }}</text>
           </view>
         </template>
+
+        <!-- 耗材状态与价格块 -->
         <template v-else-if="consumable">
           <view v-if="stopped" class="banner banner-stop">
             <text class="t">{{ t('hc.status.stopped') }}</text>
@@ -652,17 +690,19 @@ onShareTimeline(() => {
             <text class="t">{{ t('hc.status.pending') }}</text>
             <text class="s">{{ ct(item.remark) }}</text>
           </view>
-          <view v-if="item.hcPrice" class="hc-head-price">
+          <view v-if="item.hcPrice" class="hc-price-box">
             <text class="hc-price-label">{{ hcPriceLabel ? t(`hc.price.${hcPriceLabel}`) : '' }}</text>
             <text class="hc-price-value">{{ item.hcPrice }}</text>
+            <text v-if="item.hcPrice.indexOf('~') >= 0" class="hc-price-sub">{{ t('hc.price.range') }}</text>
           </view>
-          <view v-if="item.hcPrice && item.hcPrice.indexOf('~') >= 0" class="current-price is-next">{{ t('hc.price.range') }}</view>
-          <view v-else-if="!item.hcPrice && item.hcKind === 'product'" class="current-price">{{ t('hc.card.noPrice') }}</view>
-          <view v-else-if="!item.hcPrice && item.hcKind === 'lot'" class="current-price">{{ t('hc.card.noLotPrice') }}</view>
-          <view v-if="item.hcPrice && hcPriceLabel" class="muted">{{ t(`hc.price.warn.${hcPriceLabel}`) }}</view>
-          <view v-if="hcPriceLabel && hcDetail" class="muted">{{ t('hc.price.filled', { total: hcFilled.total, filled: hcFilled.filled, label: t(`hc.price.${hcPriceLabel}`) }) }}</view>
-          <view v-if="hcMixedLabels" class="muted">{{ t('hc.price.mixed') }}</view>
+          <view v-else-if="item.hcKind === 'product'" class="hc-price-empty">{{ t('hc.card.noPrice') }}</view>
+          <view v-else-if="item.hcKind === 'lot'" class="hc-price-empty">{{ t('hc.card.noLotPrice') }}</view>
+          <view v-if="item.hcPrice && hcPriceLabel" class="hero-footnote">{{ t(`hc.price.warn.${hcPriceLabel}`) }}</view>
+          <view v-if="hcPriceLabel && hcDetail" class="hero-footnote">{{ t('hc.price.filled', { total: hcFilled.total, filled: hcFilled.filled, label: t(`hc.price.${hcPriceLabel}`) }) }}</view>
+          <view v-if="hcMixedLabels" class="hero-footnote">{{ t('hc.price.mixed') }}</view>
         </template>
+
+        <!-- 诊疗项目：状态 + 三级价格矩阵 + 紧凑核心元数据 -->
         <template v-else>
           <view v-if="stopped" class="banner banner-stop">
             <text class="t">{{ t('detail.stoppedTitle') }}</text>
@@ -680,7 +720,8 @@ onShareTimeline(() => {
             <text class="t">{{ t('detail.mergedTitle') }}</text>
             <text class="s">{{ t('detail.mergedBody') }}</text>
           </view>
-          <view v-if="pending">
+
+          <view v-if="pending" class="pending-price-box">
             <view class="price-blocked">{{ t('detail.nowBlocked') }}</view>
             <view class="current-price is-next">{{ t('detail.futurePrice', { date: ct(item.executeAt), price: drawerPrice(livePrice, note), level: levelLabel(hospitalLevel) }) }}</view>
           </view>
@@ -691,7 +732,7 @@ onShareTimeline(() => {
               class="price-cell"
               :class="{ 'is-on': hospitalLevel === lv, 'is-dead': stopped }"
               hover-class="is-press"
-              :hover-stay-time="80"
+              :hover-stay-time="70"
               @click="pickLevel(lv)"
             >
               <text class="price-cell-lv">{{ levelLabel(lv) }}</text>
@@ -699,11 +740,29 @@ onShareTimeline(() => {
               <text v-if="item.unit" class="price-cell-unit">/{{ ct(item.unit) }}</text>
             </view>
           </view>
+
+          <view v-if="categoryPath || item.unit || item.executeAt || item.stopAt" class="hero-meta-strip">
+            <view v-if="categoryPath" class="hero-meta-item is-wide">
+              <text class="hero-meta-k">{{ t('detail.category') }}</text>
+              <text class="hero-meta-v">{{ categoryPath }}</text>
+            </view>
+            <view v-if="item.unit" class="hero-meta-item">
+              <text class="hero-meta-k">{{ t('detail.unit') }}</text>
+              <text class="hero-meta-v">{{ ct(item.unit) }}</text>
+            </view>
+            <view v-if="item.executeAt" class="hero-meta-item">
+              <text class="hero-meta-k">{{ t('detail.executeAt') }}</text>
+              <text class="hero-meta-v">{{ ct(item.executeAt) }}</text>
+            </view>
+            <view v-if="item.stopAt" class="hero-meta-item">
+              <text class="hero-meta-k">{{ t('detail.stopAt') }}</text>
+              <text class="hero-meta-v is-danger">{{ ct(item.stopAt) }}</text>
+            </view>
+          </view>
         </template>
       </view>
 
-      <!-- 说明书不在这里整片展开：分片 31~142 KB、正文中位数 528 字，而全目录只有
-           58% 的药品配到了说明书。点进去单独一页看，这一页就干净了。 -->
+      <!-- 宽屏右侧悬浮栏 -->
       <view class="detail-side-rail">
         <view class="detail-side-kicker">{{ t('detail.catalog') }}</view>
         <view class="detail-side-title">{{ drug ? drugKindText(item.kind) : consumable ? hcKindText(item.hcKind) : categoryLabel(item.cat1) }}</view>
@@ -714,251 +773,260 @@ onShareTimeline(() => {
         <view v-if="item.unit" class="detail-side-row"><text>{{ t('detail.unit') }}</text><text>{{ ct(item.unit) }}</text></view>
         <view v-if="item.executeAt" class="detail-side-row"><text>{{ t('detail.executeAt') }}</text><text>{{ ct(item.executeAt) }}</text></view>
         <view class="detail-side-actions">
-          <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="openGraph">{{ t('detail.graph') }}</view>
-          <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="copyCode">{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</view>
+          <view v-if="!drug && !consumable" class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="70" @click="openGuide">{{ t('guide.source') }}</view>
+          <view v-else-if="drug" class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="70" @click="openLabel">{{ t('label.title') }}</view>
+          <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="70" @click="openGraph">{{ t('detail.graph') }}</view>
+          <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="70" @click="copyCode">{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</view>
         </view>
       </view>
 
-      <view v-if="drug" class="label-entry" hover-class="is-press" :hover-stay-time="80" @click="openLabel">
-        <view class="entry-ico is-blue"><YbIcon name="file-text" :size="30" /></view>
-        <view class="label-entry-main">
-          <view class="label-entry-title">{{ t('label.title') }}</view>
-          <view class="label-entry-sub">{{ t('detail.labelSub') }}</view>
+      <!-- 2. 顶部快捷工具栏（无需滚到底部即可直达原文/说明书/图谱/复制） -->
+      <view class="detail-quick-dock" :class="{ 'is-two': consumable }">
+        <view v-if="!drug && !consumable" class="quick-btn" hover-class="is-press" :hover-stay-time="70" @click="openGuide">
+          <view class="quick-ico is-indigo"><YbIcon name="layers" :size="28" /></view>
+          <text class="quick-label">{{ t('guide.source') }}</text>
         </view>
-        <view class="label-entry-arrow"><YbIcon name="chevron-right" :size="28" /></view>
-      </view>
-
-      <!-- 药典出处：同一品种可能在不同部都收了（如氯化钠既是化学药又是药用辅料），逐条列。 -->
-      <view v-if="drug" class="usage-block">
-        <view class="usage-head">
-          <view class="usage-head-left">
-            <YbIcon name="book" :size="26" />
-            <text class="usage-title">{{ t('drug.pharmacopoeia') }}</text>
-          </view>
+        <view v-else-if="drug" class="quick-btn" hover-class="is-press" :hover-stay-time="70" @click="openLabel">
+          <view class="quick-ico is-blue"><YbIcon name="file-text" :size="28" /></view>
+          <text class="quick-label">{{ t('label.title') }}</text>
         </view>
-        <view v-for="hit in pharmaHits" :key="hit.id" class="pharma-link-row" hover-class="is-press" @click="openPharmacopoeia(hit.id)">
-          <text class="pharma-link-text">{{ hit.name }} · {{ pharmacopoeiaText(hit) }}</text>
-          <YbIcon name="chevron-right" :size="26" />
+        <view class="quick-btn" hover-class="is-press" :hover-stay-time="70" @click="openGraph">
+          <view class="quick-ico is-teal"><YbIcon name="network" :size="28" /></view>
+          <text class="quick-label">{{ t('detail.graph') }}</text>
         </view>
-        <view class="pharma-link-row" hover-class="is-press" @click="openPharmacopoeia()">
-          <text class="pharma-link-text">在四部药典中检索此药品</text>
-          <YbIcon name="chevron-right" :size="26" />
+        <view class="quick-btn" hover-class="is-press" :hover-stay-time="70" @click="copyCode">
+          <view class="quick-ico is-slate"><YbIcon name="copy" :size="28" /></view>
+          <text class="quick-label">{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</text>
         </view>
       </view>
 
-      <!-- 相关症状（知识图谱经疾病推断）。category/curated 标出来，exact/synonym 不加标签。 -->
-      <view v-if="kgSymptoms" class="usage-block kg-block">
-        <view class="usage-head">
-          <view class="usage-head-left">
-            <YbIcon name="stethoscope" :size="26" />
-            <text class="usage-title">{{ t('kg.related') }}</text>
-          </view>
-          <text v-if="kgTierTag" class="kg-tag">{{ kgTierTag }}</text>
-        </view>
-        <view class="kg-chips">
-          <view v-for="word in kgSymptoms.symptoms" :key="word" class="kg-chip" role="button" hover-class="is-press" :hover-stay-time="80" @click="openSymptom(word)">{{ ct(word) }}</view>
-        </view>
-        <view class="muted kg-note">{{ t('kg.disclaimerShort') }}</view>
-      </view>
-
-      <!-- 类别级「使用说明」：目录原文入口上方先给出来。 -->
-      <view v-if="!drug && !consumable && usageNote" class="usage-block">
-        <view class="usage-head">
-          <view class="usage-head-left">
-            <YbIcon name="info" :size="26" />
-            <text class="usage-title">{{ t('guide.usage') }}</text>
-          </view>
-          <text v-if="usageLong" class="usage-more" hover-class="is-press" :hover-stay-time="80" @click="usageOpen = !usageOpen">{{ usageOpen ? t('guide.collapse') : t('guide.expand') }}</text>
-        </view>
-        <view class="usage-body" :class="{ 'is-clamp': usageLong && !usageOpen }">{{ ct(usageNote) }}</view>
-      </view>
-
-      <!-- 项目计价说明 -->
-      <view v-if="!drug && !consumable && note" class="usage-block">
-        <view class="usage-head">
-          <view class="usage-head-left">
-            <YbIcon name="file-text" :size="26" />
-            <text class="usage-title">{{ t('guide.priceNote') }}</text>
-          </view>
-        </view>
-        <view class="usage-body">{{ ct(note) }}</view>
-      </view>
-
-      <view v-if="!drug && !consumable" class="label-entry" hover-class="is-press" :hover-stay-time="80" @click="openGuide">
-        <view class="entry-ico is-indigo"><YbIcon name="layers" :size="30" /></view>
-        <view class="label-entry-main">
-          <view class="label-entry-title">{{ t('guide.source') }}</view>
-          <view class="label-entry-sub">{{ specCodes.length ? t('guide.openSpecSub', { count: specCodes.length }) : t('guide.openSub') }}</view>
-        </view>
-        <view class="label-entry-arrow"><YbIcon name="chevron-right" :size="28" /></view>
-      </view>
-
-      <AiInterpretation v-if="pinned" :entity-id="item.id" :version="pinned" :lang="lang" />
-
-      <view v-if="specError" class="usage-block">
-        <view class="usage-head">
-          <text class="usage-title">{{ t('spec.head') }}</text>
-          <text class="usage-more" hover-class="is-press" :hover-stay-time="80" @click="retrySpecs">{{ t('graph.specRetry') }}</text>
-        </view>
-        <view class="usage-body">{{ t('graph.specLoadFail') }}</view>
-      </view>
-
-      <view v-else-if="!specMerged && specCodes.length === 1" class="usage-block">
-        <view class="label-entry is-nested" hover-class="is-press" :hover-stay-time="80" @click="openSpec(specCodes[0])">
-          <view class="entry-ico is-teal"><YbIcon name="file-text" :size="30" /></view>
-          <view class="label-entry-main">
-            <view class="label-entry-title">{{ t('spec.head') }}</view>
-            <view class="label-entry-sub">{{ t('spec.openOne') }}</view>
-          </view>
-          <view class="label-entry-arrow"><YbIcon name="chevron-right" :size="28" /></view>
-        </view>
-        <view v-if="specOlder" class="usage-body">{{ t('spec.older', { version: specVersionText }) }}</view>
-        <view v-if="specMismatch" class="usage-body">{{ t('spec.versionNote') }}</view>
-      </view>
-
-      <view v-else-if="specRows.length || specConstituents.length" class="usage-block">
-        <view class="usage-head">
-          <text class="usage-title">{{ t('spec.head') }}</text>
-          <text v-if="specMismatch" class="usage-more" hover-class="is-press" :hover-stay-time="80" @click="retrySpecs">{{ t('graph.specRetry') }}</text>
-        </view>
-        <view v-if="specMerged" class="usage-body">{{ t('spec.constituents', { count: specConstituents.length }) }}</view>
-        <view v-else-if="!specConstituents.length" class="usage-body">{{ t('spec.openMany', { count: specRows.length }) }}</view>
-        <view v-if="specOlder" class="usage-body">{{ t('spec.older', { version: specVersionText }) }}</view>
-        <view v-if="specMismatch" class="usage-body">{{ t('spec.versionNote') }}</view>
-        <template v-if="specConstituents.length">
-          <template v-for="part in specConstituents" :key="part.id || part.name">
-            <view v-for="code in (part.specCodes.length ? part.specCodes : [''])" :key="part.id + ':' + code" class="detail-spec" :hover-class="code ? 'is-press' : ''" :hover-stay-time="80" @click="code && openSpec(code)">
-              <view class="detail-spec-main">
-                <text class="detail-spec-name">{{ ct(part.name) }}</text>
-                <text class="detail-spec-meta">{{ specRowMeta(part, code) }}</text>
-              </view>
-              <view v-if="code" class="detail-spec-arrow"><YbIcon name="chevron-right" :size="26" /></view>
-            </view>
-          </template>
-        </template>
-        <template v-else>
-          <view v-for="row in specRows" :key="row.code" class="detail-spec" hover-class="is-press" :hover-stay-time="80" @click="openSpec(row.code)">
-            <view class="detail-spec-main">
-              <text class="detail-spec-name">{{ row.name }}</text>
-              <text class="detail-spec-meta">{{ row.code }} · {{ t('spec.pageLabel', { page: row.page }) }}</text>
-            </view>
-            <view class="detail-spec-arrow"><YbIcon name="chevron-right" :size="26" /></view>
-          </view>
-        </template>
-      </view>
-
-      <view v-if="!drug && !consumable && stopped && item.successors.length" class="alert alert-danger">
+      <!-- 3. 重要替代/执行提醒（始终置顶不埋没） -->
+      <view v-if="!drug && !consumable && stopped && item.successors.length" class="alert alert-danger detail-alert">
         <view class="t">{{ t('detail.useMerged') }}</view>
         <view v-for="s in item.successors" :key="s.id" class="merge-row">
-          <text class="jump" role="button" hover-class="is-press" :hover-stay-time="80" @click="openItem(s.id)">{{ ct(s.name) }}</text>
+          <text class="jump" role="button" hover-class="is-press" :hover-stay-time="70" @click="openItem(s.id)">{{ ct(s.name) }}</text>
           <text class="alert-code">（{{ s.code }}）</text>
         </view>
       </view>
 
-      <view v-if="!drug && !consumable && upcoming && item.successors.length" class="alert alert-info">
+      <view v-if="!drug && !consumable && upcoming && item.successors.length" class="alert alert-info detail-alert">
         <view class="t">{{ t('detail.mergeFromDate', { date: laterDateText(item.stopAt) }) }}</view>
         <view v-for="s in item.successors" :key="s.id" class="merge-row">
-          <text class="jump" role="button" hover-class="is-press" :hover-stay-time="80" @click="openItem(s.id)">{{ ct(s.name) }}</text>
+          <text class="jump" role="button" hover-class="is-press" :hover-stay-time="70" @click="openItem(s.id)">{{ ct(s.name) }}</text>
           <text class="alert-code">（{{ s.code }}{{ successorNote(s.id, item.stopAt) }}）</text>
         </view>
       </view>
 
-      <view v-if="!drug && !consumable && pending && nowUse.length" class="alert alert-ok">
+      <view v-if="!drug && !consumable && pending && nowUse.length" class="alert alert-ok detail-alert">
         <view class="t">{{ t('detail.useOriginalNow') }}</view>
         <view v-for="name in nowUse" :key="name" class="merge-row">
-          <text v-if="findByName(name)" class="jump" role="button" hover-class="is-press" :hover-stay-time="80" @click="openByName(name)">{{ ct(name) }}</text>
+          <text v-if="findByName(name)" class="jump" role="button" hover-class="is-press" :hover-stay-time="70" @click="openByName(name)">{{ ct(name) }}</text>
           <text v-else>{{ ct(name) }}</text>
           <text v-if="findByName(name)" class="alert-code">{{ nowUseNote(name) }}</text>
         </view>
       </view>
 
-      <view v-if="!drug && !consumable && item.mergeFrom.length" class="surface">
-        <view class="muted">
-          {{ pending ? t('detail.originalPending', { count: item.mergeFrom.length }) : t('detail.originalMerged', { count: item.mergeFrom.length }) }}
+      <!-- 4. 诊疗项目：合并后的「说明与构成」单卡（消灭旧版 6~7 个碎卡片堆叠） -->
+      <view v-if="hasServiceNotes" class="detail-card notes-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="info" :size="26" />
+            <text class="card-title">{{ lang === 'zh' ? '项目说明' : t('guide.priceNote') }}</text>
+          </view>
+          <text v-if="!drug && !consumable" class="card-head-link" hover-class="is-press" :hover-stay-time="70" @click="openGuide">{{ t('guide.source') }} ›</text>
         </view>
-        <view class="merge-names">{{ mergeNames.map(ct).join(' / ') }}</view>
-        <view v-if="item.mergeFrom.length > 8 && !mergeOpen" class="history-more" hover-class="is-press" :hover-stay-time="80" @click="mergeOpen = true">
-          {{ t('detail.expandAll', { count: item.mergeFrom.length }) }}
+
+        <view v-if="note" class="note-section">
+          <text class="note-k">{{ t('guide.priceNote') }}</text>
+          <text class="note-v">{{ ct(note) }}</text>
+        </view>
+        <view v-if="detail?.composition" class="note-section">
+          <text class="note-k">{{ t('detail.priceComposition') }}</text>
+          <text class="note-v">{{ ct(detail.composition) }}</text>
+        </view>
+        <view v-if="detail?.consumables" class="note-section">
+          <text class="note-k">{{ t('detail.consumables') }}</text>
+          <text class="note-v">{{ ct(detail.consumables) }}</text>
+        </view>
+        <view v-if="detail?.excluded" class="note-section">
+          <text class="note-k">{{ t('detail.excluded') }}</text>
+          <text class="note-v">{{ ct(detail.excluded) }}</text>
+        </view>
+        <view v-if="item.remark" class="note-section">
+          <text class="note-k">{{ t('detail.remark') }}</text>
+          <text class="note-v">{{ ct(item.remark) }}</text>
+        </view>
+        <view v-if="usageNote" class="note-section">
+          <view class="note-k-row">
+            <text class="note-k">{{ t('guide.usage') }}</text>
+            <text v-if="usageLong" class="card-head-link" hover-class="is-press" :hover-stay-time="70" @click="usageOpen = !usageOpen">{{ usageOpen ? t('guide.collapse') : t('guide.expand') }}</text>
+          </view>
+          <view class="note-v" :class="{ 'is-clamp': usageLong && !usageOpen }">{{ ct(usageNote) }}</view>
+        </view>
+        <view v-if="item.mergeFrom.length" class="note-section">
+          <text class="note-k">{{ pending ? t('detail.originalPending', { count: item.mergeFrom.length }) : t('detail.originalMerged', { count: item.mergeFrom.length }) }}</text>
+          <view class="note-v">{{ mergeNames.map(ct).join(' / ') }}</view>
+          <view v-if="item.mergeFrom.length > 8 && !mergeOpen" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="mergeOpen = true">
+            {{ t('detail.expandAll', { count: item.mergeFrom.length }) }}
+          </view>
         </view>
       </view>
 
-      <view v-if="item.remark" class="surface">
-        <view class="muted">{{ t('detail.remark') }}</view>
-        <view>{{ ct(item.remark) }}</view>
+      <!-- 药品基本信息卡 -->
+      <view v-if="drug" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="pill" :size="26" />
+            <text class="card-title">{{ t('detail.catalog') }}</text>
+          </view>
+        </view>
+        <view class="kv-list">
+          <view class="desc-row"><text class="k">{{ t('detail.catalog') }}</text><text class="v">{{ item.kind ? drugKindText(item.kind) : '/' }}</text></view>
+          <view class="desc-row"><text class="k">{{ t('detail.payClass') }}</text><text class="v">{{ payLabel(item.payClass) || '/' }}</text></view>
+          <view class="desc-row"><text class="k">{{ t('detail.category') }}</text><text class="v">{{ [item.classCode, ct(item.className)].filter(Boolean).join(' ') || '/' }}</text></view>
+          <view v-if="item.forms && item.forms.length" class="desc-row"><text class="k">{{ t('detail.forms') }}</text><text class="v">{{ item.forms.map(ct).join(' / ') }}</text></view>
+          <view v-if="item.brand" class="desc-row"><text class="k">{{ t('detail.brand') }}</text><text class="v">{{ ct(item.brand) }}</text></view>
+          <view v-if="item.indication" class="desc-row"><text class="k">{{ t('detail.indication') }}</text><text class="v">{{ ct(item.indication) }}</text></view>
+          <view v-if="item.protocol" class="desc-row"><text class="k">{{ t('detail.protocol') }}</text><text class="v">{{ ct(item.protocol) }}</text></view>
+          <view v-if="item.executeAt" class="desc-row"><text class="k">{{ t('detail.executeAt') }}</text><text class="v">{{ ct(item.executeAt) }}</text></view>
+          <view v-if="item.remark" class="desc-row"><text class="k">{{ t('detail.remark') }}</text><text class="v">{{ ct(item.remark) }}</text></view>
+        </view>
       </view>
 
-      <view v-if="!drug && !consumable && detail?.composition" class="surface">
-        <view class="muted">{{ t('detail.priceComposition') }}</view>
-        <view>{{ ct(detail.composition) }}</view>
-      </view>
-      <view v-if="!drug && !consumable && detail?.consumables" class="surface">
-        <view class="muted">{{ t('detail.consumables') }}</view>
-        <view>{{ ct(detail.consumables) }}</view>
-      </view>
-      <view v-if="!drug && !consumable && detail?.excluded" class="surface">
-        <view class="muted">{{ t('detail.excluded') }}</view>
-        <view>{{ ct(detail.excluded) }}</view>
-      </view>
-
-      <HopList :hops="hops" :as-drug="drug" @jump="openItem" />
-
-      <view v-if="drug" class="surface">
-        <view class="desc-row"><text class="k">{{ t('detail.catalog') }}</text><text class="v">{{ item.kind ? drugKindText(item.kind) : '/' }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('detail.payClass') }}</text><text class="v">{{ payLabel(item.payClass) || '/' }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('detail.category') }}</text><text class="v">{{ [item.classCode, ct(item.className)].filter(Boolean).join(' ') || '/' }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('detail.forms') }}</text><text class="v">{{ (item.forms || []).map(ct).join(' / ') || '/' }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('detail.brand') }}</text><text class="v">{{ ct(item.brand) || '/' }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('detail.indication') }}</text><text class="v">{{ ct(item.indication) || '/' }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('detail.protocol') }}</text><text class="v">{{ ct(item.protocol) || '/' }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('detail.executeAt') }}</text><text class="v">{{ ct(item.executeAt) || '/' }}</text></view>
+      <!-- 药品：中国药典 2025 -->
+      <view v-if="drug" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="book" :size="26" />
+            <text class="card-title">{{ t('drug.pharmacopoeia') }}</text>
+          </view>
+        </view>
+        <view v-for="hit in pharmaHits" :key="hit.id" class="pharma-link-row" hover-class="is-press" @click="openPharmacopoeia(hit.id)">
+          <text class="pharma-link-text">{{ hit.name }} · {{ pharmacopoeiaText(hit) }}</text>
+          <YbIcon name="chevron-right" :size="24" />
+        </view>
+        <view class="pharma-link-row" hover-class="is-press" @click="openPharmacopoeia()">
+          <text class="pharma-link-text">在四部药典中检索此药品</text>
+          <YbIcon name="chevron-right" :size="24" />
+        </view>
       </view>
 
-      <view v-else-if="!consumable" class="surface">
-        <view class="desc-row"><text class="k">{{ t('detail.itemCode') }}</text><text class="v">{{ item.code || '/' }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('detail.unit') }}</text><text class="v">{{ ct(item.unit) || '/' }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('detail.payType') }}</text><text class="v">{{ payLabel(item.payType) || '/' }}</text></view>
-        <view class="desc-row">
-          <text class="k">{{ pending ? t('detail.currentLevel', { level: levelLabel('L3') }) : t('detail.levelPrice', { level: levelLabel('L3') }) }}</text>
-          <text class="v">{{ pending ? t('detail.notExecuted') : drawerPrice(item.priceL3, note) }}</text>
+      <!-- 耗材基本信息卡 -->
+      <view v-if="consumable" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="bandage" :size="26" />
+            <text class="card-title">{{ t('search.hcKind') }}</text>
+          </view>
         </view>
-        <view class="desc-row">
-          <text class="k">{{ pending ? t('detail.currentLevel', { level: levelLabel('L2') }) : t('detail.levelPrice', { level: levelLabel('L2') }) }}</text>
-          <text class="v">{{ pending ? t('detail.notExecuted') : drawerPrice(item.priceL2, note) }}</text>
+        <view class="kv-list">
+          <view v-if="item.source" class="desc-row"><text class="k">{{ t('hc.detail.source') }}</text><text class="v">{{ ct(item.source) }}</text></view>
+          <view class="desc-row"><text class="k">{{ t('search.hcKind') }}</text><text class="v">{{ item.hcKind ? hcKindText(item.hcKind) : '' }}</text></view>
+          <view v-if="item.hcPath" class="desc-row"><text class="k">{{ t('hc.detail.path') }}</text><text class="v">{{ ct(item.hcPath) }}</text></view>
+          <view v-if="item.hcKind === 'catalog' && item.code" class="desc-row"><text class="k">{{ t('hc.detail.code') }}</text><text class="v">{{ item.code }}</text></view>
+          <view v-if="item.hcCert" class="desc-row"><text class="k">{{ t('hc.detail.cert') }}</text><text class="v">{{ item.hcCert }}</text></view>
+          <view v-if="item.payClass" class="desc-row"><text class="k">{{ t('detail.payClass') }}</text><text class="v">{{ payLabel(item.payClass) }}</text></view>
+          <view v-if="hcDetail?.lotBatch" class="desc-row"><text class="k">{{ t('hc.detail.lotBatch') }}</text><text class="v">{{ ct(hcDetail.lotBatch) }}</text></view>
+          <view v-if="hcAreas.length" class="desc-row"><text class="k">{{ t('hc.detail.area') }}</text><text class="v">{{ hcAreas.map(ct).join(' / ') }}</text></view>
+          <view v-if="item.remark" class="desc-row"><text class="k">{{ t('detail.remark') }}</text><text class="v">{{ ct(item.remark) }}</text></view>
         </view>
-        <view class="desc-row">
-          <text class="k">{{ pending ? t('detail.currentLevel', { level: levelLabel('L1') }) : t('detail.levelPrice', { level: levelLabel('L1') }) }}</text>
-          <text class="v">{{ pending ? t('detail.notExecuted') : drawerPrice(item.priceL1, note) }}</text>
-        </view>
-        <view v-if="pending" class="desc-row">
-          <text class="k">{{ ct(item.executeAt) }}{{ levelLabel(hospitalLevel) }}</text>
-          <text class="v">{{ drawerPrice(livePrice, note) }}</text>
-        </view>
-        <view class="desc-row">
-          <text class="k">{{ t('detail.category') }}</text>
-          <text class="v">{{ [categoryLabel(item.cat1), ct(detail?.cat2), ct(detail?.cat3)].filter(Boolean).join(' / ') || '/' }}</text>
-        </view>
-        <view class="desc-row"><text class="k">{{ t('detail.executeAt') }}</text><text class="v">{{ ct(item.executeAt) || '/' }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('detail.stopAt') }}</text><text class="v">{{ ct(item.stopAt) || '/' }}</text></view>
-      </view>
-
-      <!-- 耗材的三个数据面。目录条目讲「这个编码在各版目录里是什么」（来源、分类、
-           版本沿革、材质规格），挂网产品讲「这个注册证下有哪些规格、各是什么价」
-           （规格与价格、企业、耗材编码），带量采购讲「哪个联盟、中选哪些规格」。
-           规格、编码动辄几十上百条，默认只铺前几条，其余折在「展开其余 N 条」里。 -->
-      <view v-if="consumable" class="surface">
-        <view class="desc-row"><text class="k">{{ t('hc.detail.source') }}</text><text class="v">{{ ct(item.source) }}</text></view>
-        <view class="desc-row"><text class="k">{{ t('search.hcKind') }}</text><text class="v">{{ item.hcKind ? hcKindText(item.hcKind) : '' }}</text></view>
-        <view v-if="item.hcPath" class="desc-row"><text class="k">{{ t('hc.detail.path') }}</text><text class="v">{{ ct(item.hcPath) }}</text></view>
-        <view v-if="item.hcKind === 'catalog' && item.code" class="desc-row"><text class="k">{{ t('hc.detail.code') }}</text><text class="v">{{ item.code }}</text></view>
-        <view v-if="item.hcCert" class="desc-row"><text class="k">{{ t('hc.detail.cert') }}</text><text class="v">{{ item.hcCert }}</text></view>
-        <view v-if="item.payClass" class="desc-row"><text class="k">{{ t('detail.payClass') }}</text><text class="v">{{ payLabel(item.payClass) }}</text></view>
-        <view v-if="hcDetail?.lotBatch" class="desc-row"><text class="k">{{ t('hc.detail.lotBatch') }}</text><text class="v">{{ ct(hcDetail.lotBatch) }}</text></view>
-        <view v-if="hcAreas.length" class="desc-row"><text class="k">{{ t('hc.detail.area') }}</text><text class="v">{{ hcAreas.map(ct).join(' / ') }}</text></view>
         <view v-if="item.hcPublicOk" class="hc-ok">{{ t('hc.detail.publicOk') }}</view>
       </view>
 
-      <view v-if="consumable && hcVersionRows.length" class="surface">
-        <view class="section-label">{{ t('hc.detail.versions') }}</view>
+      <!-- 5. 检验类相关症状（25号文） -->
+      <view v-if="kgSymptoms" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left is-teal">
+            <YbIcon name="stethoscope" :size="26" />
+            <text class="card-title">{{ t('kg.related') }}</text>
+          </view>
+          <text v-if="kgTierTag" class="kg-tag">{{ kgTierTag }}</text>
+        </view>
+        <view class="kg-chips">
+          <view v-for="word in kgSymptoms.symptoms" :key="word" class="kg-chip" role="button" hover-class="is-press" :hover-stay-time="70" @click="openSymptom(word)">{{ ct(word) }}</view>
+        </view>
+        <view class="muted kg-note">{{ t('kg.disclaimerShort') }}</view>
+      </view>
+
+      <!-- 6. AI 解读 -->
+      <AiInterpretation v-if="pinned" :entity-id="item.id" :version="pinned" :lang="lang" />
+
+      <!-- 7. 国家技术规范 -->
+      <view v-if="specError" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left is-teal">
+            <YbIcon name="file-text" :size="26" />
+            <text class="card-title">{{ t('spec.head') }}</text>
+          </view>
+          <text class="card-head-link" hover-class="is-press" :hover-stay-time="70" @click="retrySpecs">{{ t('graph.specRetry') }}</text>
+        </view>
+        <view class="note-v spec-gap">{{ t('graph.specLoadFail') }}</view>
+      </view>
+
+      <view v-else-if="!specMerged && specCodes.length === 1" class="detail-card">
+        <view class="spec-one-entry" hover-class="is-press" :hover-stay-time="70" @click="openSpec(specCodes[0])">
+          <view class="entry-ico is-teal"><YbIcon name="file-text" :size="28" /></view>
+          <view class="label-entry-main">
+            <view class="label-entry-title">{{ t('spec.head') }}</view>
+            <view class="label-entry-sub">{{ t('spec.openOne') }}</view>
+          </view>
+          <view class="label-entry-arrow"><YbIcon name="chevron-right" :size="26" /></view>
+        </view>
+        <view v-if="specOlder" class="note-v spec-gap">{{ t('spec.older', { version: specVersionText }) }}</view>
+        <view v-if="specMismatch" class="note-v spec-gap">{{ t('spec.versionNote') }}</view>
+      </view>
+
+      <view v-else-if="specRows.length || specConstituents.length" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left is-teal">
+            <YbIcon name="file-text" :size="26" />
+            <text class="card-title">{{ t('spec.head') }}</text>
+          </view>
+          <text v-if="specMismatch" class="card-head-link" hover-class="is-press" :hover-stay-time="70" @click="retrySpecs">{{ t('graph.specRetry') }}</text>
+        </view>
+        <view v-if="specMerged" class="note-sub">{{ t('spec.constituents', { count: specConstituents.length }) }}</view>
+        <view v-else-if="!specConstituents.length" class="note-sub">{{ t('spec.openMany', { count: specRows.length }) }}</view>
+        <view v-if="specOlder" class="note-sub">{{ t('spec.older', { version: specVersionText }) }}</view>
+        <view v-if="specMismatch" class="note-sub">{{ t('spec.versionNote') }}</view>
+        <view class="spec-list">
+          <template v-if="specConstituents.length">
+            <template v-for="part in shownSpecConstituents" :key="part.id || part.name">
+              <view v-for="code in (part.specCodes.length ? part.specCodes : [''])" :key="part.id + ':' + code" class="detail-spec" :hover-class="code ? 'is-press' : ''" :hover-stay-time="70" @click="code && openSpec(code)">
+                <view class="detail-spec-main">
+                  <text class="detail-spec-name">{{ ct(part.name) }}</text>
+                  <text class="detail-spec-meta">{{ specRowMeta(part, code) }}</text>
+                </view>
+                <view v-if="code" class="detail-spec-arrow"><YbIcon name="chevron-right" :size="24" /></view>
+              </view>
+            </template>
+            <view v-if="specConstituentRest" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="specOpen = true">{{ t('hc.detail.more', { count: specConstituentRest }) }}</view>
+            <view v-else-if="specOpen && specConstituents.length > 5" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="specOpen = false">{{ t('hc.detail.less') }}</view>
+          </template>
+          <template v-else>
+            <view v-for="row in specRows" :key="row.code" class="detail-spec" hover-class="is-press" :hover-stay-time="70" @click="openSpec(row.code)">
+              <view class="detail-spec-main">
+                <text class="detail-spec-name">{{ row.name }}</text>
+                <text class="detail-spec-meta">{{ row.code }} · {{ t('spec.pageLabel', { page: row.page }) }}</text>
+              </view>
+              <view class="detail-spec-arrow"><YbIcon name="chevron-right" :size="24" /></view>
+            </view>
+          </template>
+        </view>
+      </view>
+
+      <!-- 8. 关联项目 / 药品 / 耗材（仅在有数据时外包磨砂卡） -->
+      <view v-if="hops.length" class="detail-card">
+        <HopList :hops="hops" :as-drug="drug" :note-key="consumable ? 'hop.noteConsumable' : undefined" @jump="openItem" />
+      </view>
+
+      <!-- 9. 耗材分片明细区块 -->
+      <view v-if="consumable && hcVersionRows.length" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="clock" :size="24" />
+            <text class="card-title">{{ t('hc.detail.versions') }}</text>
+          </view>
+        </view>
         <view v-for="(row, i) in hcVersionRows" :key="`${row.version}-${i}`" class="hc-row">
           <view class="hc-row-top">
             <text class="hc-row-main">{{ ct(row.version) }}</text>
@@ -969,17 +1037,27 @@ onShareTimeline(() => {
         </view>
       </view>
 
-      <view v-if="consumable && hcSpecRows.length" class="surface">
-        <view class="section-label">{{ t('hc.detail.specs', { count: hcSpecRows.length }) }}</view>
+      <view v-if="consumable && hcSpecRows.length" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="layers" :size="24" />
+            <text class="card-title">{{ t('hc.detail.specs', { count: hcSpecRows.length }) }}</text>
+          </view>
+        </view>
         <view v-for="(row, i) in hcShown(hcSpecRows, 'specs', 10)" :key="`${row.spec}-${i}`" class="hc-row">
           <text class="hc-row-main">{{ ct(row.spec) }}</text>
           <text v-if="row.material" class="hc-row-side">{{ t('hc.detail.material') }}：{{ ct(row.material) }}</text>
         </view>
-        <view v-if="hcMore(hcSpecRows, 'specs', 10)" class="history-more" hover-class="is-press" :hover-stay-time="80" @click="hcToggle('specs')">{{ hcMore(hcSpecRows, 'specs', 10) }}</view>
+        <view v-if="hcMore(hcSpecRows, 'specs', 10)" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="hcToggle('specs')">{{ hcMore(hcSpecRows, 'specs', 10) }}</view>
       </view>
 
-      <view v-if="consumable && hcVariantRows.length" class="surface">
-        <view class="section-label">{{ t('hc.detail.variants', { count: hcVariantRows.length }) }}</view>
+      <view v-if="consumable && hcVariantRows.length" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="layers" :size="24" />
+            <text class="card-title">{{ t('hc.detail.variants', { count: hcVariantRows.length }) }}</text>
+          </view>
+        </view>
         <view v-for="(row, i) in hcShown(hcVariantRows, 'variants', 8)" :key="`${row.code}-${i}`" class="hc-row">
           <view class="hc-row-top">
             <text class="hc-row-main">{{ [ct(row.spec), ct(row.model)].filter(Boolean).join(' / ') || ct(row.name) || ct(item.name) }}</text>
@@ -991,37 +1069,60 @@ onShareTimeline(() => {
           <text v-if="row.provinces.length" class="hc-row-side">{{ t('hc.detail.provinces', { list: row.provinces.join('、') }) }}</text>
           <text v-if="row.table" class="hc-row-side">{{ row.table }}</text>
         </view>
-        <view v-if="hcMore(hcVariantRows, 'variants', 8)" class="history-more" hover-class="is-press" :hover-stay-time="80" @click="hcToggle('variants')">{{ hcMore(hcVariantRows, 'variants', 8) }}</view>
-        <view class="muted">{{ t('hc.detail.warn') }}</view>
+        <view v-if="hcMore(hcVariantRows, 'variants', 8)" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="hcToggle('variants')">{{ hcMore(hcVariantRows, 'variants', 8) }}</view>
+        <view class="note-sub">{{ t('hc.detail.warn') }}</view>
       </view>
 
-      <view v-if="consumable && hcLotSpecRows.length" class="surface">
-        <view class="section-label">{{ t('hc.detail.lotSpecs', { count: hcLotSpecRows.length }) }}</view>
+      <view v-if="consumable && hcLotSpecRows.length" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="layers" :size="24" />
+            <text class="card-title">{{ t('hc.detail.lotSpecs', { count: hcLotSpecRows.length }) }}</text>
+          </view>
+        </view>
         <view class="hc-chips">
           <text v-for="(spec, i) in hcShown(hcLotSpecRows, 'lotSpecs', 12)" :key="`${spec}-${i}`" class="hc-chip">{{ spec }}</text>
         </view>
-        <view v-if="hcMore(hcLotSpecRows, 'lotSpecs', 12)" class="history-more" hover-class="is-press" :hover-stay-time="80" @click="hcToggle('lotSpecs')">{{ hcMore(hcLotSpecRows, 'lotSpecs', 12) }}</view>
+        <view v-if="hcMore(hcLotSpecRows, 'lotSpecs', 12)" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="hcToggle('lotSpecs')">{{ hcMore(hcLotSpecRows, 'lotSpecs', 12) }}</view>
       </view>
 
-      <view v-if="consumable && (hcMakers.length || hcSellers.length)" class="surface">
-        <view class="section-label">{{ t('hc.detail.firms') }}</view>
-        <view v-if="hcMakers.length" class="desc-row"><text class="k">{{ t('hc.detail.makers') }}</text><text class="v">{{ hcMakers.map(ct).join(' / ') }}</text></view>
-        <view v-if="hcSellers.length" class="desc-row"><text class="k">{{ t('hc.detail.sellers') }}</text><text class="v">{{ hcSellers.map(ct).join(' / ') }}</text></view>
-      </view>
-
-      <view v-if="consumable && hcCodeRows.length" class="surface">
-        <view class="section-label">{{ t('hc.detail.codes', { count: hcCodeRows.length }) }}</view>
-        <view class="hc-chips">
-          <text v-for="(code, i) in hcShown(hcCodeRows, 'codes', 12)" :key="`${code}-${i}`" class="hc-chip is-code" hover-class="is-press" :hover-stay-time="80" @click="copyText(code)">{{ code }}</text>
+      <view v-if="consumable && (hcMakers.length || hcSellers.length)" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="info" :size="24" />
+            <text class="card-title">{{ t('hc.detail.firms') }}</text>
+          </view>
         </view>
-        <view v-if="hcMore(hcCodeRows, 'codes', 12)" class="history-more" hover-class="is-press" :hover-stay-time="80" @click="hcToggle('codes')">{{ hcMore(hcCodeRows, 'codes', 12) }}</view>
+        <view class="kv-list">
+          <view v-if="hcMakers.length" class="desc-row"><text class="k">{{ t('hc.detail.makers') }}</text><text class="v">{{ hcMakers.map(ct).join(' / ') }}</text></view>
+          <view v-if="hcSellers.length" class="desc-row"><text class="k">{{ t('hc.detail.sellers') }}</text><text class="v">{{ hcSellers.map(ct).join(' / ') }}</text></view>
+        </view>
       </view>
 
-      <view v-if="!drug && !consumable" class="surface">
-        <view class="section-label">{{ t('detail.priceHistory') }}</view>
-        <view v-if="detailError" class="muted">{{ t('detail.historyFail') }}</view>
-        <view v-else-if="!detail" class="muted">{{ t('detail.historyLoading') }}<LoadingBar inline /></view>
-        <view v-else-if="!detail.history.length" class="muted">{{ t('detail.historyEmpty') }}</view>
+      <view v-if="consumable && hcCodeRows.length" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="copy" :size="24" />
+            <text class="card-title">{{ t('hc.detail.codes', { count: hcCodeRows.length }) }}</text>
+          </view>
+        </view>
+        <view class="hc-chips">
+          <text v-for="(code, i) in hcShown(hcCodeRows, 'codes', 12)" :key="`${code}-${i}`" class="hc-chip is-code" hover-class="is-press" :hover-stay-time="70" @click="copyText(code)">{{ code }}</text>
+        </view>
+        <view v-if="hcMore(hcCodeRows, 'codes', 12)" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="hcToggle('codes')">{{ hcMore(hcCodeRows, 'codes', 12) }}</view>
+      </view>
+
+      <!-- 10. 调价历史时间线 -->
+      <view v-if="!drug && !consumable" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left">
+            <YbIcon name="clock" :size="24" />
+            <text class="card-title">{{ t('detail.priceHistory') }}</text>
+          </view>
+        </view>
+        <view v-if="detailError" class="note-sub">{{ t('detail.historyFail') }}</view>
+        <view v-else-if="!detail" class="note-sub">{{ t('detail.historyLoading') }}<LoadingBar inline /></view>
+        <view v-else-if="!detail.history.length" class="note-sub">{{ t('detail.historyEmpty') }}</view>
         <view v-else class="history-list">
           <view v-for="(row, i) in historyRows.shown" :key="`${row.event}-${row.at}-${i}`" class="history-item" :class="`is-${row.kind}`">
             <view class="history-dot" />
@@ -1034,50 +1135,49 @@ onShareTimeline(() => {
             </view>
           </view>
         </view>
-        <view v-if="historyRows.extra" class="history-more" hover-class="is-press" :hover-stay-time="80" @click="histOpen = true">{{ t('detail.expandHistory', { count: historyRows.extra }) }}</view>
+        <view v-if="historyRows.extra" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="histOpen = true">{{ t('detail.expandHistory', { count: historyRows.extra }) }}</view>
       </view>
 
-      <!-- 医保智能审核规则：官方规则明细，只有收费项目会被命中。最多的一条是
-           「腹腔镜辅助操作」，有 210 条，所以按规则分组、每组只留前几条。 -->
-      <view v-if="!drug && !consumable && auditGroups.length" class="surface">
-        <view class="section-label">{{ t('audit.title') }}<text class="audit-count">{{ t('audit.count', { count: auditCount }) }}</text></view>
-        <view class="muted">{{ t('audit.note') }}</view>
+      <!-- 11. 医保智能审核规则 -->
+      <view v-if="!drug && !consumable && auditGroups.length" class="detail-card">
+        <view class="card-head">
+          <view class="card-head-left is-indigo">
+            <YbIcon name="shield" :size="24" />
+            <text class="card-title">{{ t('audit.title') }}</text>
+          </view>
+          <text class="card-count-pill">{{ t('audit.count', { count: auditCount }) }}</text>
+        </view>
+        <view class="note-sub">{{ t('audit.note') }}</view>
         <view v-for="group in auditShownGroups" :key="group.rule" class="audit-group">
           <view class="audit-rule">
             <text class="audit-rule-name">{{ auditRuleText(group.rule) }}</text>
             <text class="audit-rule-hit">{{ t('audit.hit') }}</text>
           </view>
           <view v-for="(row, i) in auditRows(group)" :key="`${row.otherId}-${i}`" class="audit-row">
-            <text v-if="auditName(row.otherId)" class="jump" role="button" hover-class="is-press" :hover-stay-time="80" @click="openItem(row.otherId)">{{ ct(auditName(row.otherId)) }}</text>
+            <text v-if="auditName(row.otherId)" class="jump" role="button" hover-class="is-press" :hover-stay-time="70" @click="openItem(row.otherId)">{{ ct(auditName(row.otherId)) }}</text>
             <text v-else class="audit-other">{{ t('audit.other') }}</text>
             <text v-if="row.condition" class="audit-cond">{{ row.condition }}</text>
             <text v-if="row.note" class="audit-note">{{ row.note }}</text>
           </view>
-          <view v-if="auditRowRest(group)" class="history-more" hover-class="is-press" :hover-stay-time="80" @click="auditOpen = true">{{ t('hc.detail.more', { count: auditRowRest(group) }) }}</view>
+          <view v-if="auditRowRest(group)" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="auditOpen = true">{{ t('hc.detail.more', { count: auditRowRest(group) }) }}</view>
         </view>
-        <view v-if="auditRestGroups" class="history-more" hover-class="is-press" :hover-stay-time="80" @click="auditOpen = true">{{ t('audit.more', { count: auditRestGroups }) }}</view>
-        <view v-else-if="auditOpen" class="history-more" hover-class="is-press" :hover-stay-time="80" @click="auditOpen = false">{{ t('hc.detail.less') }}</view>
-        <view v-if="auditOneSided" class="muted">{{ t('audit.oneSided', { count: auditOneSided }) }}</view>
+        <view v-if="auditRestGroups" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="auditOpen = true">{{ t('audit.more', { count: auditRestGroups }) }}</view>
+        <view v-else-if="auditOpen" class="history-more" hover-class="is-press" :hover-stay-time="70" @click="auditOpen = false">{{ t('hc.detail.less') }}</view>
+        <view v-if="auditOneSided" class="note-sub">{{ t('audit.oneSided', { count: auditOneSided }) }}</view>
       </view>
 
-      <view class="surface detail-react-card">
+      <!-- 12. 重构后的赞 / 踩 / 反馈磨砂卡 -->
+      <view class="detail-card detail-react-card">
         <ReactionBar :item="item" />
       </view>
-
-      <view class="detail-action-row">
-        <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="openGraph">
-          <YbIcon name="network" :size="28" />
-          <text>{{ t('detail.graph') }}</text>
-        </view>
-        <view class="yb-btn is-ghost" hover-class="is-press" :hover-stay-time="80" @click="copyCode">
-          <YbIcon name="copy" :size="28" />
-          <text>{{ drug ? t('detail.copyName') : t('detail.copyCode') }}</text>
-        </view>
-      </view>
     </view>
-    <!-- 前三个分支都没命中（条目不在加载也不在报错，或条目在但三类内容都没算出）时，
-         这里必须显式报错：再往下没有分支，落空就是整页空白。 -->
-    <view v-else class="muted pad">{{ t('detail.loadFail') }}<button class="yb-btn is-ghost" @click="loadDetail">{{ t('audit.retry') }}</button></view>
+
+    <!-- 兜底错误态 -->
+    <view v-else class="detail-card state-card">
+      <text class="state-text">{{ t('detail.loadFail') }}</text>
+      <view class="yb-btn is-ghost state-retry" hover-class="is-press" :hover-stay-time="70" @click="loadDetail">{{ t('audit.retry') }}</view>
+    </view>
+
     <SiteFoot />
   </view>
 </template>
@@ -1086,32 +1186,82 @@ onShareTimeline(() => {
 .drawer-block {
   display: flex;
   flex-direction: column;
-  gap: 24rpx;
+  gap: 20rpx;
 }
-.detail-hero-card {
-  padding: 28rpx;
-  border-radius: 32rpx;
+
+.state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18rpx;
+  padding: 48rpx 32rpx;
+  text-align: center;
+}
+
+.state-text {
+  color: var(--yb-text-3);
+  font-size: 26rpx;
+}
+
+.state-retry {
+  margin-top: 4rpx;
+}
+
+.detail-notice {
+  margin: 0;
+  justify-content: space-between;
+}
+
+.detail-notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.detail-notice-btn {
+  flex: none;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: var(--yb-surface);
+  color: var(--yb-primary);
+  font-size: 22rpx;
+  font-weight: 650;
+}
+
+/* 统一 Apple Health 磨砂玻璃卡 */
+.detail-hero-card,
+.detail-card {
+  padding: 26rpx 28rpx;
+  border-radius: 30rpx;
   background: var(--yb-glass);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   border: 1rpx solid var(--yb-glass-border);
   box-shadow: var(--yb-card-shadow);
 }
+
+.detail-hero-card {
+  padding: 30rpx 28rpx 26rpx;
+  border-radius: 34rpx;
+  background: var(--yb-glass-strong);
+}
+
 .detail-head-badges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10rpx;
-  margin-bottom: 14rpx;
+  margin-bottom: 16rpx;
 }
+
 .detail-cat-pill {
-  padding: 4rpx 14rpx;
+  padding: 5rpx 16rpx;
   border-radius: 999rpx;
   background: var(--yb-primary-soft);
   color: var(--yb-primary);
   font-size: 21rpx;
   font-weight: 700;
 }
+
 .detail-code-pill {
   display: inline-flex;
   align-items: center;
@@ -1123,156 +1273,429 @@ onShareTimeline(() => {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 21rpx;
 }
+
+.detail-title {
+  margin: 0 0 18rpx;
+  color: var(--yb-text);
+  font-size: 40rpx;
+  font-weight: 750;
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+}
+
+.detail-title.fit-1 { font-size: 36rpx; }
+.detail-title.fit-2 { font-size: 33rpx; }
+.detail-title.fit-3 { font-size: 30rpx; }
+
+.limit-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36rpx;
+  margin-left: 12rpx;
+  padding: 0 12rpx;
+  border-radius: 999rpx;
+  background: var(--yb-badge-limit-bg);
+  color: var(--yb-badge-limit-fg);
+  font-size: 21rpx;
+  font-weight: 750;
+  vertical-align: middle;
+}
+
+/* 三级指导价矩阵 */
 .price-matrix {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12rpx;
-  margin-top: 20rpx;
+  margin-top: 8rpx;
 }
+
 .price-cell {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 18rpx 10rpx;
-  border-radius: 22rpx;
-  background: var(--yb-bg);
-  border: 2rpx solid transparent;
-  transition: border-color 0.18s ease, background 0.18s ease, transform 0.14s ease;
+  padding: 20rpx 10rpx 18rpx;
+  border-radius: 24rpx;
+  background: var(--yb-surface-subtle);
+  border: 2rpx solid var(--yb-border);
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
 }
+
+.price-cell.is-press {
+  transform: scale(0.96);
+}
+
 .price-cell.is-on {
   border-color: var(--yb-primary);
   background: var(--yb-primary-soft);
+  box-shadow: 0 8rpx 20rpx rgba(37, 99, 235, 0.12);
 }
+
 .price-cell-lv {
   color: var(--yb-text-3);
   font-size: 21rpx;
-  font-weight: 600;
+  font-weight: 650;
 }
+
 .price-cell.is-on .price-cell-lv {
   color: var(--yb-primary);
 }
+
 .price-cell-val {
   margin-top: 6rpx;
   color: var(--yb-now);
-  font-size: 32rpx;
-  font-weight: 750;
-  line-height: 1.2;
+  font-size: 34rpx;
+  font-weight: 780;
+  line-height: 1.18;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
+
 .price-cell.is-dead .price-cell-val {
   color: var(--yb-stopped-title);
   text-decoration: line-through;
 }
+
 .price-cell-unit {
-  margin-top: 2rpx;
-  color: var(--yb-text-3);
+  margin-top: 4rpx;
+  color: var(--yb-text-4);
   font-size: 19rpx;
 }
-.detail-react-card {
-  padding: 12rpx 20rpx;
+
+.pending-price-box {
+  padding: 18rpx 22rpx;
+  border-radius: 22rpx;
+  background: var(--yb-pending-banner-bg);
+  border: 1rpx solid var(--yb-pending-border);
 }
-.detail-action-row {
+
+.pending-price-box .price-blocked {
+  margin-top: 0;
+}
+
+/* Hero 底部紧凑元数据网格（替代旧版重复 3 档价表） */
+.hero-meta-strip {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16rpx;
+  gap: 14rpx 20rpx;
+  margin-top: 22rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid var(--yb-border);
 }
-.merge-row {
-  margin-top: 8rpx;
-  font-size: 28rpx;
-  line-height: 1.5;
+
+.hero-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
 }
-.jump {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  max-width: 100%;
-  min-width: 44px;
-  min-height: 44px;
+
+.hero-meta-item.is-wide {
+  grid-column: 1 / -1;
+}
+
+.hero-meta-k {
+  color: var(--yb-text-4);
+  font-size: 21rpx;
+  font-weight: 600;
+}
+
+.hero-meta-v {
+  color: var(--yb-text-2);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.merge-names {
-  margin-top: 12rpx;
-  color: var(--yb-text-2);
-  font-size: 26rpx;
-  line-height: 1.6;
+
+.hero-meta-v.is-danger {
+  color: var(--yb-danger);
 }
-.limit-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 38rpx;
-  margin-left: 12rpx;
-  padding: 0 10rpx;
-  border-radius: 9rpx;
-  background: var(--yb-badge-limit-bg);
-  color: var(--yb-badge-limit-fg);
-  font-size: 22rpx;
-  font-weight: 800;
-  line-height: 38rpx;
-  vertical-align: middle;
-}
-.label-entry {
+
+/* 耗材 Hero 价格盒 */
+.hc-price-box {
   display: flex;
-  align-items: center;
-  gap: 18rpx;
-  padding: 22rpx 24rpx;
+  flex-direction: column;
+  gap: 6rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 24rpx;
+  background: var(--yb-surface-subtle);
   border: 1rpx solid var(--yb-border);
-  border-radius: 26rpx;
-  background: var(--yb-glass);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: var(--yb-card-shadow);
 }
-.label-entry.is-nested {
-  padding: 4rpx 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+
+.hc-price-label {
+  color: var(--yb-text-3);
+  font-size: 22rpx;
+  font-weight: 600;
 }
-.entry-ico {
+
+.hc-price-value {
+  color: var(--yb-now);
+  font-size: 44rpx;
+  font-weight: 780;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.hc-price-sub {
+  color: var(--yb-future);
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+.hc-price-empty {
+  margin-top: 6rpx;
+  color: var(--yb-text-3);
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.hero-footnote {
+  margin-top: 10rpx;
+  color: var(--yb-text-3);
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
+/* 顶部快捷操作条 */
+.detail-quick-dock {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14rpx;
+}
+
+.detail-quick-dock.is-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.quick-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 60rpx;
-  height: 60rpx;
-  flex: none;
-  border-radius: 18rpx;
-}
-.entry-ico.is-blue { background: var(--yb-primary-soft); color: var(--yb-primary); }
-.entry-ico.is-indigo { background: var(--yb-indigo-soft); color: var(--yb-indigo); }
-.entry-ico.is-teal { background: var(--yb-teal-soft); color: var(--yb-teal); }
-.usage-block {
-  padding: 24rpx 26rpx;
-  border: 1rpx solid var(--yb-border);
-  border-radius: 26rpx;
+  gap: 12rpx;
+  min-height: 86rpx;
+  padding: 12rpx 16rpx;
+  border-radius: 24rpx;
   background: var(--yb-glass);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  border: 1rpx solid var(--yb-glass-border);
   box-shadow: var(--yb-card-shadow);
+  transition: transform 0.12s ease;
 }
-.usage-head {
+
+.quick-btn.is-press {
+  transform: scale(0.96);
+}
+
+.quick-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50rpx;
+  height: 50rpx;
+  border-radius: 16rpx;
+  flex: none;
+}
+
+.quick-ico.is-blue { background: var(--yb-primary-soft); color: var(--yb-primary); }
+.quick-ico.is-indigo { background: var(--yb-indigo-soft); color: var(--yb-indigo); }
+.quick-ico.is-teal { background: var(--yb-teal-soft); color: var(--yb-teal); }
+.quick-ico.is-slate { background: var(--yb-level-track); color: var(--yb-text-2); }
+
+.quick-label {
+  color: var(--yb-text);
+  font-size: 24rpx;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* 通用卡片头部 */
+.card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
+  gap: 14rpx;
 }
-.usage-head-left {
+
+.card-head-left {
   display: inline-flex;
   align-items: center;
   gap: 10rpx;
   color: var(--yb-primary);
+  min-width: 0;
 }
-.usage-title {
+
+.card-head-left.is-teal { color: var(--yb-teal); }
+.card-head-left.is-indigo { color: var(--yb-indigo); }
+
+.card-title {
   color: var(--yb-text);
-  font-size: 26rpx;
+  font-size: 27rpx;
+  font-weight: 720;
+}
+
+.card-head-link {
+  flex: none;
+  color: var(--yb-primary);
+  font-size: 23rpx;
+  font-weight: 650;
+}
+
+.card-count-pill {
+  flex: none;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: var(--yb-level-track);
+  color: var(--yb-text-3);
+  font-size: 21rpx;
+  font-weight: 650;
+}
+
+/* 整合后的说明卡片内部分区 */
+.note-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  margin-top: 18rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid var(--yb-border);
+}
+
+.note-k-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.note-k {
+  color: var(--yb-text-3);
+  font-size: 22rpx;
+  font-weight: 650;
+}
+
+.note-v {
+  color: var(--yb-text-2);
+  font-size: 25rpx;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.note-v.is-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.note-sub {
+  margin-top: 10rpx;
+  color: var(--yb-text-3);
+  font-size: 23rpx;
+  line-height: 1.55;
+}
+
+.spec-gap {
+  margin-top: 12rpx;
+}
+
+/* 键值对列表 */
+.kv-list {
+  margin-top: 12rpx;
+}
+
+.kv-list .desc-row:first-child {
+  border-top: 1rpx solid var(--yb-border);
+}
+
+/* 单条技术规范入口 */
+.spec-one-entry {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.entry-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58rpx;
+  height: 58rpx;
+  flex: none;
+  border-radius: 18rpx;
+}
+
+.entry-ico.is-teal { background: var(--yb-teal-soft); color: var(--yb-teal); }
+
+.label-entry-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.label-entry-title {
+  color: var(--yb-text);
+  font-size: 27rpx;
   font-weight: 700;
 }
-.usage-more {
-  flex-shrink: 0;
-  color: var(--yb-primary);
-  font-size: 24rpx;
-  font-weight: 600;
+
+.label-entry-sub {
+  margin-top: 4rpx;
+  color: var(--yb-text-3);
+  font-size: 22rpx;
+  line-height: 1.45;
 }
+
+.label-entry-arrow {
+  flex: none;
+  color: var(--yb-text-4);
+  display: inline-flex;
+  align-items: center;
+}
+
+.spec-list {
+  margin-top: 10rpx;
+}
+
+.detail-spec {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-height: 82rpx;
+  padding: 12rpx 0;
+  border-top: 1rpx solid var(--yb-border);
+}
+
+.detail-spec-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.detail-spec-name {
+  display: block;
+  overflow: hidden;
+  color: var(--yb-text);
+  font-size: 26rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.detail-spec-meta {
+  display: block;
+  margin-top: 4rpx;
+  color: var(--yb-text-3);
+  font-size: 21rpx;
+}
+
+.detail-spec-arrow {
+  flex: none;
+  color: var(--yb-text-4);
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 药典行 */
 .pharma-link-row {
   display: flex;
   align-items: center;
@@ -1285,120 +1708,121 @@ onShareTimeline(() => {
   font-size: 25rpx;
   line-height: 1.5;
 }
+
 .pharma-link-text {
   flex: 1;
   min-width: 0;
 }
-.usage-body {
-  margin-top: 10rpx;
-  color: var(--yb-text-2);
-  font-size: 25rpx;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
+
+/* 提醒卡与跳转链接 */
+.detail-alert {
+  border-radius: 26rpx;
 }
-.usage-body.is-clamp {
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-/* 一条收费项目对应多条技术规范时，规范就列在本页，点一条进一条，不绕道关联网络。 */
-.detail-spec {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  min-height: 84rpx;
-  border-bottom: 1rpx solid var(--yb-border);
-}
-.detail-spec:last-of-type { border-bottom: 0; }
-.detail-spec-main { min-width: 0; flex: 1; }
-.detail-spec-name {
-  display: block;
-  overflow: hidden;
-  color: var(--yb-text);
-  font-size: 26rpx;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.detail-spec-meta { display: block; margin-top: 4rpx; color: var(--yb-text-3); font-size: 21rpx; }
-.detail-spec-arrow { flex: none; color: var(--yb-text-4); display: inline-flex; align-items: center; }
-.label-entry-main {
-  min-width: 0;
-  flex: 1;
-}
-.label-entry-title {
-  color: var(--yb-text);
-  font-size: 27rpx;
-  font-weight: 700;
-}
-.label-entry-sub {
-  margin-top: 4rpx;
-  color: var(--yb-text-3);
-  font-size: 22rpx;
-  line-height: 1.45;
-}
-.label-entry-arrow {
-  flex: none;
-  color: var(--yb-text-4);
-  display: inline-flex;
-  align-items: center;
-}
-/* 耗材的价格块：口径写在数字前面，字号比数字小，别让人把采购价当成支付标准 */
-.hc-head-price {
-  display: flex;
-  align-items: baseline;
-  gap: 12rpx;
+
+.merge-row {
   margin-top: 8rpx;
-}
-.hc-price-label {
-  color: var(--yb-text-3);
-  font-size: 24rpx;
-}
-.hc-price-value {
-  color: var(--yb-text);
-  font-size: 40rpx;
-  font-weight: 700;
-}
-/* 同时列入公立机构目录是加法信息，用一条窄提示，不占一整行 */
-.hc-ok {
-  margin-top: 12rpx;
-  color: #0369a1;
-  font-size: 24rpx;
+  font-size: 27rpx;
   line-height: 1.5;
 }
+
+.jump {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+/* 相关症状标签 */
+.kg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 16rpx;
+}
+
+.kg-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 60rpx;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--yb-teal-soft);
+  border: 1rpx solid rgba(13, 148, 136, 0.2);
+  color: var(--yb-teal);
+  font-size: 24rpx;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.kg-tag {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  font-weight: 650;
+  color: var(--yb-text-3);
+  background: var(--yb-level-track);
+}
+
+.kg-note {
+  margin-top: 14rpx;
+  font-size: 22rpx;
+}
+
+/* 耗材明细行 */
+.hc-ok {
+  margin-top: 14rpx;
+  padding: 10rpx 16rpx;
+  border-radius: 14rpx;
+  background: var(--yb-badge-hc-bg);
+  color: var(--yb-badge-hc-fg);
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
 .hc-row {
-  padding: 14rpx 0;
+  margin-top: 14rpx;
+  padding-top: 14rpx;
   border-top: 1rpx solid var(--yb-border);
 }
+
 .hc-row-top {
   display: flex;
   align-items: baseline;
   gap: 12rpx;
 }
+
 .hc-row-main {
   min-width: 0;
   flex: 1;
   color: var(--yb-text);
-  font-size: 27rpx;
+  font-size: 26rpx;
   font-weight: 600;
   line-height: 1.5;
   word-break: break-all;
 }
+
 .hc-row-price {
   flex: none;
-  color: var(--yb-text);
+  color: var(--yb-now);
   font-size: 30rpx;
-  font-weight: 700;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
 }
-/* 版本沿革里的支付类别标签，跟数字一起挤在标题行右侧 */
+
 .hc-row-tag {
   flex: none;
-  padding: 2rpx 10rpx;
-  border-radius: 8rpx;
-  background: var(--yb-bg);
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--yb-level-track);
   color: var(--yb-text-2);
   font-size: 21rpx;
 }
+
 .hc-row-side {
   display: block;
   margin-top: 4rpx;
@@ -1407,96 +1831,132 @@ onShareTimeline(() => {
   line-height: 1.5;
   word-break: break-all;
 }
+
 .hc-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 10rpx;
-  margin-top: 12rpx;
+  margin-top: 14rpx;
 }
+
 .hc-chip {
-  padding: 6rpx 14rpx;
+  padding: 8rpx 16rpx;
   border: 1rpx solid var(--yb-border);
-  border-radius: 10rpx;
+  border-radius: 14rpx;
+  background: var(--yb-surface-subtle);
   color: var(--yb-text-2);
   font-size: 23rpx;
-  line-height: 1.5;
+  line-height: 1.45;
   word-break: break-all;
 }
+
 .hc-chip.is-code {
-  font-family: monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
-.audit-count {
-  margin-left: 12rpx;
-  color: var(--yb-text-3);
-  font-size: 23rpx;
-  font-weight: 400;
-}
+
+/* 智能审核规则 */
 .audit-group {
-  margin-top: 20rpx;
+  margin-top: 18rpx;
   padding-top: 16rpx;
   border-top: 1rpx solid var(--yb-border);
 }
+
 .audit-rule {
   display: flex;
   align-items: baseline;
   gap: 12rpx;
 }
+
 .audit-rule-name {
   min-width: 0;
   flex: 1;
   color: var(--yb-text);
-  font-size: 27rpx;
-  font-weight: 600;
+  font-size: 26rpx;
+  font-weight: 650;
 }
+
 .audit-rule-hit {
   flex: none;
-  padding: 2rpx 10rpx;
-  border-radius: 8rpx;
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
   background: var(--yb-badge-hc-bg);
   color: var(--yb-badge-hc-fg);
-  font-size: 21rpx;
+  font-size: 20rpx;
+  font-weight: 650;
 }
+
 .audit-row {
   margin-top: 10rpx;
-  font-size: 26rpx;
+  font-size: 25rpx;
   line-height: 1.6;
 }
+
 .audit-other {
   color: var(--yb-text-2);
 }
+
 .audit-cond {
-  margin-left: 12rpx;
-  padding: 2rpx 10rpx;
-  border-radius: 8rpx;
-  background: var(--yb-bg);
+  margin-left: 10rpx;
+  padding: 3rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--yb-level-track);
   color: var(--yb-text-2);
-  font-size: 22rpx;
+  font-size: 21rpx;
 }
+
 .audit-note {
   display: block;
   margin-top: 4rpx;
   color: var(--yb-text-3);
-  font-size: 23rpx;
+  font-size: 22rpx;
 }
-.kg-chips { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 16rpx; }
-.kg-chip { display: inline-flex; align-items: center; min-height: 62rpx; box-sizing: border-box; max-width: 100%; padding: 8rpx 22rpx; border-radius: 999rpx; background: var(--yb-teal-soft); border: 1rpx solid rgba(13, 148, 136, 0.18); color: var(--yb-teal); font-size: 24rpx; font-weight: 600; overflow-wrap: anywhere; }
-.kg-tag { margin-left: 12rpx; padding: 4rpx 14rpx; border-radius: 999rpx; font-size: 20rpx; font-weight: 600; color: var(--yb-text-3); background: var(--yb-level-track); }
-.kg-note { margin-top: 14rpx; font-size: 22rpx; }
 
-.detail-side-rail { display: none; }
+/* 反馈磨砂卡：配合新 ReactionBar 零外边距 */
+.detail-react-card {
+  padding: 20rpx 24rpx;
+}
+
+.detail-side-rail {
+  display: none;
+}
 
 @media (min-width: 1024px) {
-  .detail-page > .drawer-block { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 32rpx; }
-  .detail-page > .drawer-block > .drawer-head { grid-column: 1; }
-  .detail-page > .drawer-block > .detail-side-rail { display: block; grid-column: 2; grid-row: 1; align-self: start; position: sticky; top: 20px; padding: 22px; border: 1px solid var(--yb-border); border-radius: 24px; background: var(--yb-surface); box-shadow: 0 8px 28px rgba(26, 45, 90, 0.07); }
-  .detail-page > .drawer-block > view:not(.drawer-head):not(.detail-side-rail) { grid-column: 1; }
+  .detail-page > .drawer-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+    gap: 24px 32px;
+  }
+  .detail-page > .drawer-block > .drawer-head {
+    grid-column: 1;
+  }
+  .detail-page > .drawer-block > .detail-side-rail {
+    display: block;
+    grid-column: 2;
+    grid-row: 1 / span 6;
+    align-self: start;
+    position: sticky;
+    top: 20px;
+    padding: 22px;
+    border: 1px solid var(--yb-glass-border);
+    border-radius: 26px;
+    background: var(--yb-glass-strong);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    box-shadow: var(--yb-card-shadow);
+  }
+  .detail-page > .drawer-block > view:not(.drawer-head):not(.detail-side-rail) {
+    grid-column: 1;
+  }
+  .detail-quick-dock {
+    display: none;
+  }
   .detail-side-kicker { color: var(--yb-text-3); font-size: 13px; }
   .detail-side-title { margin-top: 6px; color: var(--yb-text); font-size: 20px; font-weight: 700; line-height: 1.35; }
-  .detail-side-price { margin: 18px 0; color: var(--yb-now-strong); font-size: 22px; font-weight: 700; }
+  .detail-side-price { margin: 18px 0; color: var(--yb-now-strong); font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; }
   .detail-side-price.is-dead { color: var(--yb-text-3); }
   .detail-side-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--yb-border); color: var(--yb-text-2); font-size: 13px; }
   .detail-side-row text:last-child { color: var(--yb-text); text-align: right; overflow-wrap: anywhere; }
   .detail-side-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
-  .detail-side-actions .yb-btn { width: 100%; }
+  .detail-side-actions .yb-btn { width: 100%; box-sizing: border-box; }
 }
 </style>

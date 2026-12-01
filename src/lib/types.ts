@@ -15,8 +15,9 @@ export type DrugKind =
   | 'minzu'
   | 'shangbao'
   | 'selfpay'
+  | (string & {})
 
-export const DRUG_KIND_LABEL: Record<DrugKind, string> = {
+export const DRUG_KIND_LABEL: Record<string, string> = {
   xiyao: '西药',
   zhongcheng: '中成药',
   tanpan: '谈判药品',

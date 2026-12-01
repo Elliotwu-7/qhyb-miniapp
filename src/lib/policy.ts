@@ -1,3 +1,4 @@
+import { remoteConfig } from './remoteConfig'
 import type { PriceEvent, SearchItem } from './types'
 import { isConsumable, isDrug } from './types'
 
@@ -17,6 +18,8 @@ export type PolicyDoc = {
   scope: string
   /** 官方公开检索页（小程序内提供一键复制以便浏览器打开） */
   url: string
+  /** 服务端下发的生效日期匹配正则（可选） */
+  datePatterns?: string[]
 }
 
 const QINGHAI_YBJ_URL = 'https://ybj.qinghai.gov.cn/'
@@ -239,9 +242,24 @@ POLICY_DOCS.forEach((doc) => {
   DOC_BY_ID.set(doc.id, doc)
 })
 
+export function allPolicyDocs(): PolicyDoc[] {
+  const remote = remoteConfig.value.policyDocs
+  return remote && remote.length ? remote : POLICY_DOCS
+}
+
+function docMap(): Map<string, PolicyDoc> {
+  const remote = remoteConfig.value.policyDocs
+  if (!remote || !remote.length) return DOC_BY_ID
+  const map = new Map<string, PolicyDoc>(DOC_BY_ID)
+  remote.forEach((doc) => {
+    map.set(doc.id, doc)
+  })
+  return map
+}
+
 function findByYearNo(year: string, num: string): PolicyDoc {
   const key = `qh-${year}-${num}`
-  const known = DOC_BY_ID.get(key)
+  const known = docMap().get(key)
   if (known) return known
   return {
     id: key,
@@ -259,6 +277,7 @@ function findByYearNo(year: string, num: string): PolicyDoc {
 export function parsePoliciesFromText(text: string): PolicyDoc[] {
   const raw = String(text || '').trim()
   if (!raw) return []
+  const byId = docMap()
   const out: PolicyDoc[] = []
   const seen = new Set<string>()
   const push = (doc: PolicyDoc | undefined) => {
@@ -280,27 +299,40 @@ export function parsePoliciesFromText(text: string): PolicyDoc[] {
     push(findByYearNo(shortNoMatch[2], shortNoMatch[1]))
   }
 
-  // 2. 按青海医保已核实生效日期节点反推对应文件
-  if (/2026\.12\.1/.test(raw)) push(DOC_BY_ID.get('qh-2026-25'))
-  if (/2026\.[89]\.1/.test(raw)) push(DOC_BY_ID.get('qh-2026-20'))
-  if (/2026\.6\.1/.test(raw)) push(DOC_BY_ID.get('qh-2026-9'))
-  if (/2025\.12\.31|2026\.1\.31|2026\.2\.28/.test(raw)) push(DOC_BY_ID.get('qh-2025-46'))
-  if (/2025\.11\.1/.test(raw)) push(DOC_BY_ID.get('qh-2025-38'))
-  if (/2025\.10\.15/.test(raw)) push(DOC_BY_ID.get('qh-2025-37'))
-  if (/2025\.9\.1/.test(raw)) push(DOC_BY_ID.get('qh-2025-31'))
-  if (/2025\.7\.1/.test(raw)) push(DOC_BY_ID.get('qh-2025-23'))
-  if (/2025\.4\.1/.test(raw)) push(DOC_BY_ID.get('qh-2025-12'))
-  if (/2025\.1\.20/.test(raw)) push(DOC_BY_ID.get('qh-2025-3'))
-  if (/2024\.10\.31/.test(raw)) push(DOC_BY_ID.get('qh-2024-73'))
-  if (/2024\.10\.1/.test(raw)) push(DOC_BY_ID.get('qh-2024-50'))
-  if (/2024\.6\.1/.test(raw)) push(DOC_BY_ID.get('qh-2024-25'))
-  if (/总表/.test(raw)) push(DOC_BY_ID.get('qh-master'))
+  // 2. 服务端下发的动态日期匹配规则
+  allPolicyDocs().forEach((doc) => {
+    if (!doc.datePatterns || !doc.datePatterns.length) return
+    doc.datePatterns.forEach((pat) => {
+      try {
+        if (new RegExp(pat).test(raw)) push(doc)
+      } catch {
+        /* ignore */
+      }
+    })
+  })
+
+  // 3. 本地兜底日期节点反推对应文件
+  if (/2026\.12\.1/.test(raw)) push(byId.get('qh-2026-25'))
+  if (/2026\.[89]\.1/.test(raw)) push(byId.get('qh-2026-20'))
+  if (/2026\.6\.1/.test(raw)) push(byId.get('qh-2026-9'))
+  if (/2025\.12\.31|2026\.1\.31|2026\.2\.28/.test(raw)) push(byId.get('qh-2025-46'))
+  if (/2025\.11\.1/.test(raw)) push(byId.get('qh-2025-38'))
+  if (/2025\.10\.15/.test(raw)) push(byId.get('qh-2025-37'))
+  if (/2025\.9\.1/.test(raw)) push(byId.get('qh-2025-31'))
+  if (/2025\.7\.1/.test(raw)) push(byId.get('qh-2025-23'))
+  if (/2025\.4\.1/.test(raw)) push(byId.get('qh-2025-12'))
+  if (/2025\.1\.20/.test(raw)) push(byId.get('qh-2025-3'))
+  if (/2024\.10\.31/.test(raw)) push(byId.get('qh-2024-73'))
+  if (/2024\.10\.1/.test(raw)) push(byId.get('qh-2024-50'))
+  if (/2024\.6\.1/.test(raw)) push(byId.get('qh-2024-25'))
+  if (/总表/.test(raw)) push(byId.get('qh-master'))
 
   return out
 }
 
 /** 汇总某一条目对应的全部政策文件来源（统一格式 XXXX年XX号文件，去重）。 */
 export function resolveItemPolicies(item: SearchItem, history: PriceEvent[] = []): PolicyDoc[] {
+  const byId = docMap()
   const out: PolicyDoc[] = []
   const seen = new Set<string>()
   const addList = (list: PolicyDoc[]) => {
@@ -312,12 +344,17 @@ export function resolveItemPolicies(item: SearchItem, history: PriceEvent[] = []
   }
 
   if (isDrug(item)) {
+    const remotePolicyId = remoteConfig.value.drugKinds?.[item.kind]?.policyId
+    if (remotePolicyId && byId.has(remotePolicyId)) {
+      addList([byId.get(remotePolicyId)!])
+      return out
+    }
     if (item.kind === 'selfpay') {
-      const spDoc = DOC_BY_ID.get('drug-selfpay-2026-11')
+      const spDoc = byId.get('drug-selfpay-2026-11')
       if (spDoc) addList([spDoc])
       return out
     }
-    const drugDoc = DOC_BY_ID.get('nhsa-2025-drug')
+    const drugDoc = byId.get('nhsa-2025-drug')
     if (drugDoc) addList([drugDoc])
     addList(parsePoliciesFromText(item.executeAt || ''))
     addList(parsePoliciesFromText(item.remark || ''))
@@ -327,7 +364,7 @@ export function resolveItemPolicies(item: SearchItem, history: PriceEvent[] = []
   if (isConsumable(item)) {
     addList(parsePoliciesFromText(item.source || ''))
     addList(parsePoliciesFromText(item.remark || ''))
-    const hcDoc = DOC_BY_ID.get('qh-hc-compendium')
+    const hcDoc = byId.get('qh-hc-compendium')
     if (hcDoc) addList([hcDoc])
     return out
   }
@@ -340,7 +377,7 @@ export function resolveItemPolicies(item: SearchItem, history: PriceEvent[] = []
   addList(parsePoliciesFromText(item.remark || ''))
 
   if (!out.length) {
-    const masterDoc = DOC_BY_ID.get('qh-master')
+    const masterDoc = byId.get('qh-master')
     if (masterDoc) addList([masterDoc])
   }
   return out
@@ -350,7 +387,7 @@ export function resolveItemPolicies(item: SearchItem, history: PriceEvent[] = []
 export function primaryPolicyForEvent(at: string, item?: SearchItem | null): PolicyDoc | null {
   const fromAt = parsePoliciesFromText(at)
   if (fromAt.length) return fromAt[0]
-  if (item && /总表/.test(at)) return DOC_BY_ID.get('qh-master') || null
+  if (item && /总表/.test(at)) return docMap().get('qh-master') || null
   if (item && !at && item.executeAt) {
     const fromExec = parsePoliciesFromText(item.executeAt)
     if (fromExec.length) return fromExec[0]

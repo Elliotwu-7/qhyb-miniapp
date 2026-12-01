@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { remoteConfig } from './remoteConfig'
 import { CAT_BO, CAT_EN, PAY_BO, PAY_EN } from './i18n-cats'
 import { CONTENT_MESSAGES } from './i18n-content'
 import { SEARCH_MESSAGES } from './i18n-search'
@@ -1143,6 +1144,12 @@ const DRUG_ZH: Record<string, string> = { xiyao: '西药', zhongcheng: '中成�
 
 export function drugKindText(kind?: string): string {
   if (!kind) return ''
+  const remote = remoteConfig.value.drugKinds?.[kind]
+  if (remote) {
+    if (locale.value === 'en' && remote.en) return remote.en
+    if (locale.value === 'bo' && remote.bo) return remote.bo
+    if (remote.zh) return remote.zh
+  }
   if (locale.value === 'en') return DRUG_EN[kind] || kind
   if (locale.value === 'bo') return DRUG_BO[kind] || kind
   return DRUG_ZH[kind] || kind

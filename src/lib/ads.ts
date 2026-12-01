@@ -1,5 +1,6 @@
 import type { MpProfile, QuotaInfo } from './api'
 import { t } from './i18n'
+import { remoteConfig } from './remoteConfig'
 
 /** 激励视频广告位（看视频加查询次数） */
 export const REWARDED_AD_UNIT = 'adunit-cf3def0a6208c346'
@@ -128,8 +129,8 @@ let cachedUnitId = ''
  * 播放微信小程序激励视频广告（单例复用，失败自动 load 重试）。
  * 仅在用户完整观看结束（res.isEnded === true）时 resolve。
  */
-export function playRewardedVideo(unitId = REWARDED_AD_UNIT): Promise<void> {
-  const targetUnit = unitId || REWARDED_AD_UNIT
+export function playRewardedVideo(unitId?: string): Promise<void> {
+  const targetUnit = unitId || remoteConfig.value.ads?.rewardedVideo || REWARDED_AD_UNIT
   const createFn = (typeof wx !== 'undefined' && typeof wx.createRewardedVideoAd === 'function')
     ? wx.createRewardedVideoAd
     : (typeof uni !== 'undefined' && typeof uni.createRewardedVideoAd === 'function' ? uni.createRewardedVideoAd : null)

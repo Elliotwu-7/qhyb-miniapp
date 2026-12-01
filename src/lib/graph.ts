@@ -1,4 +1,5 @@
 import { t } from './i18n'
+import { remoteConfig } from './remoteConfig'
 import { isConsumable, isDrug, isLimitedDrug, isSpec, type CatalogEdge, type SearchItem } from './types'
 
 // 关联网络：药品和诊疗项目之间的推断边。这里只做布局和取数，画在 pages/graph 里。
@@ -187,7 +188,8 @@ export function starLabelWidth(name: string, limited = false, spec = false): num
 }
 
 export function drugColor(kind: string | undefined, fallback: string): string {
-  return (kind && DRUG_COLORS[kind]) || fallback
+  const remoteColor = kind ? remoteConfig.value.drugKinds?.[kind]?.color : undefined
+  return remoteColor || (kind && DRUG_COLORS[kind]) || fallback
 }
 
 /**

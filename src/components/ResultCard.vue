@@ -9,6 +9,7 @@ import YbIcon from './YbIcon.vue'
 import { laterDateText, isEffectivelyStopped, isUpcoming, isUpcomingExecute, currentPriceOf, nextPriceOf, priceByLevel } from '../lib/status'
 import { levelLabel } from '../lib/price'
 import { categoryLabel, drugKindText, hcKindText, payLabel, pharmacopoeiaText, t } from '../lib/i18n'
+import { drugUnpaidDisplay } from '../lib/remoteConfig'
 import { isConsumable, isDrug, isLimitedDrug, isSpec, type HospitalLevel, type SearchItem } from '../lib/types'
 import type { PharmacopoeiaHit } from '../lib/api'
 
@@ -85,7 +86,7 @@ function openLabel() {
     </template>
 
     <template v-else-if="drug">
-      <view v-if="item.paid === false" class="status-strip stop">{{ item.kind === 'excluded' ? t('result.fundExcluded') : item.kind === 'selfpay' ? t('result.selfpay') : t('result.commercial') }}</view>
+      <view v-if="item.paid === false" class="status-strip stop">{{ drugUnpaidDisplay(item.kind).strip }}</view>
       <view v-if="item.special" class="status-strip pending">{{ t('result.special') }}</view>
       <view class="result-main is-tight">
         <view class="result-name" :class="nameFit">

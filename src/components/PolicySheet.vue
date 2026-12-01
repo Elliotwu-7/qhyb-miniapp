@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { POLICY_DOCS, type PolicyDoc } from '../lib/policy'
+import { allPolicyDocs, type PolicyDoc } from '../lib/policy'
 import YbIcon from './YbIcon.vue'
 
 const props = defineProps<{
@@ -16,7 +16,7 @@ const emit = defineEmits<{
 const activeDoc = ref<PolicyDoc | null>(null)
 
 const currentDoc = computed(() => activeDoc.value || props.doc || null)
-const listDocs = computed(() => (props.docs && props.docs.length ? props.docs : POLICY_DOCS))
+const listDocs = computed(() => (props.docs && props.docs.length ? props.docs : allPolicyDocs()))
 
 function closeSheet() {
   activeDoc.value = null

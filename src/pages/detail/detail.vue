@@ -16,6 +16,7 @@ import SiteFoot from '../../components/SiteFoot.vue'
 import YbIcon from '../../components/YbIcon.vue'
 import { auditGroupsOf, fetchHcDetail, fetchItemDetail, relatedOf } from '../../lib/data'
 import { formatPolicyDateLabel, primaryPolicyForEvent, resolveItemPolicies, type PolicyDoc } from '../../lib/policy'
+import { drugUnpaidDisplay } from '../../lib/remoteConfig'
 import { enableShare, shareQuery } from '../../lib/share'
 import { findParentItem, mergeAtNote, resolveGuide } from '../../lib/guide'
 import { auditRuleText, categoryLabel, drugKindText, hcKindText, localeClass, payLabel, pharmacopoeiaText, t } from '../../lib/i18n'
@@ -695,8 +696,8 @@ onShareTimeline(() => {
         <!-- 药品状态横幅 -->
         <template v-if="drug">
           <view v-if="item.paid === false" class="banner banner-stop">
-            <text class="t">{{ item.kind === 'excluded' ? t('result.fundExcluded') : item.kind === 'selfpay' ? t('result.selfpay') : t('result.commercial') }}</text>
-            <text class="s">{{ item.kind === 'selfpay' ? t('detail.selfpayNoPay') : t('detail.fundNoPay') }}</text>
+            <text class="t">{{ drugUnpaidDisplay(item.kind).title }}</text>
+            <text class="s">{{ drugUnpaidDisplay(item.kind).sub }}</text>
           </view>
           <view v-if="item.special" class="banner banner-pending">
             <text class="t">{{ t('result.special') }}</text>

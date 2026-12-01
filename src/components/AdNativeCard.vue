@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { DETAIL_NATIVE_AD_UNIT, SEARCH_NATIVE_AD_UNIT } from '../lib/ads'
+import { remoteConfig } from '../lib/remoteConfig'
 
 const props = withDefaults(
   defineProps<{
@@ -13,7 +14,9 @@ const props = withDefaults(
 )
 
 const unitId = computed(() =>
-  props.placement === 'search' ? SEARCH_NATIVE_AD_UNIT : DETAIL_NATIVE_AD_UNIT,
+  props.placement === 'search'
+    ? (remoteConfig.value.ads?.searchCustom || SEARCH_NATIVE_AD_UNIT)
+    : (remoteConfig.value.ads?.detailCustom || DETAIL_NATIVE_AD_UNIT),
 )
 
 // 默认开启渲染；若广告加载失败或被用户主动关闭则立即无痕折叠，不留白框破坏体验

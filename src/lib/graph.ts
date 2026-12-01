@@ -90,6 +90,7 @@ const DRUG_COLORS: Record<string, string> = {
   minzu: '#be185d',
   shangbao: '#0d9488',
   excluded: '#6b7280',
+  selfpay: '#94a3b8',
 }
 
 export const REL_COLOR: Record<string, string> = {

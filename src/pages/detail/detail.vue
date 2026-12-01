@@ -695,8 +695,8 @@ onShareTimeline(() => {
         <!-- 药品状态横幅 -->
         <template v-if="drug">
           <view v-if="item.paid === false" class="banner banner-stop">
-            <text class="t">{{ item.kind === 'excluded' ? t('result.fundExcluded') : t('result.commercial') }}</text>
-            <text class="s">{{ t('detail.fundNoPay') }}</text>
+            <text class="t">{{ item.kind === 'excluded' ? t('result.fundExcluded') : item.kind === 'selfpay' ? t('result.selfpay') : t('result.commercial') }}</text>
+            <text class="s">{{ item.kind === 'selfpay' ? t('detail.selfpayNoPay') : t('detail.fundNoPay') }}</text>
           </view>
           <view v-if="item.special" class="banner banner-pending">
             <text class="t">{{ t('result.special') }}</text>

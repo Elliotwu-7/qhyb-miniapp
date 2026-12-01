@@ -140,6 +140,7 @@ const ZH: Record<string, string> = {
   'result.uncategorized': '未分类',
   'result.fundExcluded': '不得纳入基金支付',
   'result.commercial': '商保创新药',
+  'result.selfpay': '自费参考 · 目录外',
   'result.special': '特殊药品',
   'result.stopped': '已停用 · 目录已下架',
   'result.executesAt': '{date}才执行',
@@ -205,6 +206,7 @@ const ZH: Record<string, string> = {
   'detail.copiedName': '已复制名称',
   'detail.copiedCode': '已复制项目代码',
   'detail.fundNoPay': '医保基金不予支付',
+  'detail.selfpayNoPay': '2026年11月编码全量库未标示甲/乙类，非青医保〔2025〕45号文目录，不作为报销最终依据',
   'detail.specialManaged': '目录标注的特殊药品管理品种',
   'detail.stoppedTitle': '已停用，目录已下架',
   'detail.stoppedFallback': '本项目已从现行目录中停用',
@@ -1132,12 +1134,12 @@ export function payLabel(value: string): string {
 }
 
 const DRUG_EN: Record<string, string> = {
-  xiyao: 'Western medicine', zhongcheng: 'Chinese patent medicine', tanpan: 'Negotiated drug', jingjia: 'Bid-priced drug', yinpian: 'TCM decoction pieces', excluded: 'Non-covered decoction pieces', minzu: 'Supplemental ethnic medicine', shangbao: 'Commercial-insurance innovation drug',
+  xiyao: 'Western medicine', zhongcheng: 'Chinese patent medicine', tanpan: 'Negotiated drug', jingjia: 'Bid-priced drug', yinpian: 'TCM decoction pieces', excluded: 'Non-covered decoction pieces', minzu: 'Supplemental ethnic medicine', shangbao: 'Commercial-insurance innovation drug', selfpay: 'Self-pay reference',
 }
 const DRUG_BO: Record<string, string> = {
-  xiyao: 'ནུབ་ལུགས་སྨན', zhongcheng: 'ཀྲུང་ལུགས་སྨན་གྲུབ', tanpan: 'གྲོས་མོལ་སྨན', jingjia: 'འགྲན་རིན་སྨན', yinpian: 'ཀྲུང་ལུགས་སྨན་ལེབ', excluded: 'ཐེབས་རྩས་མི་སྤྲོད་པའི་སྨན་ལེབ', minzu: 'ཁ་སྣོན་མི་རིགས་སྨན', shangbao: 'ཚོང་ལས་འགན་བཅོལ་གསར་གཏོད་སྨན',
+  xiyao: 'ནུབ་ལུགས་སྨན', zhongcheng: 'ཀྲུང་ལུགས་སྨན་གྲུབ', tanpan: 'གྲོས་མོལ་སྨན', jingjia: 'འགྲན་རིན་སྨན', yinpian: 'ཀྲུང་ལུགས་སྨན་ལེབ', excluded: 'ཐེབས་རྩས་མི་སྤྲོད་པའི་སྨན་ལེབ', minzu: 'ཁ་སྣོན་མི་རིགས་སྨན', shangbao: 'ཚོང་ལས་འགན་བཅོལ་གསར་གཏོད་སྨན', selfpay: 'རང་འགྲོ་སྨན་རིགས',
 }
-const DRUG_ZH: Record<string, string> = { xiyao: '西药', zhongcheng: '中成药', tanpan: '谈判药品', jingjia: '竞价药品', yinpian: '中药饮片', excluded: '不得支付饮片', minzu: '增补民族药', shangbao: '商保创新药' }
+const DRUG_ZH: Record<string, string> = { xiyao: '西药', zhongcheng: '中成药', tanpan: '谈判药品', jingjia: '竞价药品', yinpian: '中药饮片', excluded: '不得支付饮片', minzu: '增补民族药', shangbao: '商保创新药', selfpay: '自费参考' }
 
 export function drugKindText(kind?: string): string {
   if (!kind) return ''

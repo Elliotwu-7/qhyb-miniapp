@@ -85,7 +85,7 @@ function openLabel() {
     </template>
 
     <template v-else-if="drug">
-      <view v-if="item.paid === false" class="status-strip stop">{{ item.kind === 'excluded' ? t('result.fundExcluded') : t('result.commercial') }}</view>
+      <view v-if="item.paid === false" class="status-strip stop">{{ item.kind === 'excluded' ? t('result.fundExcluded') : item.kind === 'selfpay' ? t('result.selfpay') : t('result.commercial') }}</view>
       <view v-if="item.special" class="status-strip pending">{{ t('result.special') }}</view>
       <view class="result-main is-tight">
         <view class="result-name" :class="nameFit">
@@ -95,6 +95,7 @@ function openLabel() {
         <view class="result-meta is-tight">
           <text v-if="payTag" class="pay-pill" :class="payTag.cls">{{ payTag.text }}</text>
           <text>{{ item.kind ? drugKindText(item.kind) : t('common.drug') }}</text>
+          <text v-if="item.brand">商品名：{{ item.brand }}</text>
           <text v-if="item.forms?.length">{{ item.forms.map(ct).join(' / ') }}</text>
           <text v-if="item.protocol">{{ ct(item.protocol) }}</text>
         </view>

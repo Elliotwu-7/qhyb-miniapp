@@ -14,6 +14,7 @@ export type DrugKind =
   | 'excluded'
   | 'minzu'
   | 'shangbao'
+  | 'selfpay'
 
 export const DRUG_KIND_LABEL: Record<DrugKind, string> = {
   xiyao: '西药',
@@ -24,6 +25,7 @@ export const DRUG_KIND_LABEL: Record<DrugKind, string> = {
   excluded: '不得支付饮片',
   minzu: '增补民族药',
   shangbao: '商保创新药',
+  selfpay: '自费参考',
 }
 
 export const EDGE_REL_LABEL: Record<string, string> = {

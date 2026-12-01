@@ -203,6 +203,16 @@ export const POLICY_DOCS: PolicyDoc[] = [
     url: QINGHAI_YBJ_URL,
   },
   {
+    id: 'drug-selfpay-2026-11',
+    label: '2026年11月自费药参考',
+    docNo: '2026年11月国家医保药品编码全量库（目录外参考）',
+    title: '2026年11月药品编码全量库未标示甲/乙类药品参考清单',
+    issuer: '国家医保药品编码库公开导出整理（非青海省医保局单独发文）',
+    effectiveAt: '2026年11月参考',
+    scope: '仅作目录外自费药检索与商品名对照参考，不包含支付比例，实际报销请以青海省现行医保目录为准',
+    url: QINGHAI_YBJ_URL,
+  },
+  {
     id: 'qh-hc-compendium',
     label: '青海省耗材目录汇编',
     docNo: '青海省医保医用耗材目录（2017—2026年汇编）',
@@ -302,6 +312,11 @@ export function resolveItemPolicies(item: SearchItem, history: PriceEvent[] = []
   }
 
   if (isDrug(item)) {
+    if (item.kind === 'selfpay') {
+      const spDoc = DOC_BY_ID.get('drug-selfpay-2026-11')
+      if (spDoc) addList([spDoc])
+      return out
+    }
     const drugDoc = DOC_BY_ID.get('nhsa-2025-drug')
     if (drugDoc) addList([drugDoc])
     addList(parsePoliciesFromText(item.executeAt || ''))
